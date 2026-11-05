@@ -16,7 +16,7 @@ Rapport per chauffeur en bijrijder voor het platform "Intercargo x Krëfel".
    - `rapport.mail_berichten.txt`: de berichten per chauffeur als platte tekst voor de tweede mail;
    - `rapport.berichten.txt`: dezelfde berichten met WhatsApp-opmaak.
 
-Elke zaterdag om 20:00 maakt een geplande taak het weekrapport. Ze mailt de cijfers en de berichten naar klacht@inter-cargo.be. De PDF gaat naar Mustafa.
+Elke zaterdag om 20:00 maakt een geplande taak het weekrapport. Ze mailt de cijfers en de berichten naar het klachtenadres van Intercargo. De PDF komt in de sessie.
 
 ## Inhoud van het rapport
 
