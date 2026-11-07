@@ -14,7 +14,9 @@ Rapport per chauffeur en bijrijder voor het platform "Intercargo x Krëfel".
    - `rapport.html`: de bron van de PDF;
    - `rapport.mail.html`: compacte versie voor de mail, met inline opmaak;
    - `rapport.mail_berichten.txt`: de berichten per chauffeur als platte tekst voor de tweede mail;
-   - `rapport.berichten.txt`: dezelfde berichten met WhatsApp-opmaak.
+   - `rapport.berichten.txt`: dezelfde berichten met WhatsApp-opmaak;
+   - `rapport.xlsx`: alle tabellen in Excel, één blad per onderdeel;
+   - `rapport.sheet.csv`: de tabellen onder elkaar, om als Google-spreadsheet op te laden.
 
 Elke zaterdag om 20:00 maakt een geplande taak het weekrapport. Ze mailt de cijfers en de berichten naar het klachtenadres van Intercargo. De PDF komt in de sessie.
 

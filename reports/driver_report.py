@@ -10,6 +10,9 @@ Gebruik:
   <uit>.html           bron van de PDF
   <uit>.mail.html      compacte versie voor de mail (tabellen + berichten, zonder bijlagen)
   <uit>.berichten.txt  bericht per chauffeur, klaar om via WhatsApp door te sturen
+  <uit>.mail_berichten.txt  dezelfde berichten in platte tekst voor de tweede mail
+  <uit>.xlsx           alle tabellen in Excel, één blad per onderdeel
+  <uit>.sheet.csv      de tabellen onder elkaar, om als Google-spreadsheet op te laden
 """
 import glob, html, json, os, re, subprocess, sys
 import datetime as dt
@@ -377,6 +380,93 @@ def mail_html(title, period, T, S, people, nu_echt, avg, kl_in, kl_old, vv, rk, 
     out.append('<p style="font-size:11px;color:#6b7280">Automatisch rapport uit het Intercargo-platform. De volledige PDF met alle stops en ritten staat bij Mustafa.</p></div>')
     return '\n'.join(out) + '\n'
 
+def export_tables(data, msgs):
+    """Dezelfde cijfers als tabellen: (bladnaam, kolommen, rijen) voor Excel en CSV."""
+    T, S, people, nu_echt, avg, kl, af = prepare(data)
+    jn = lambda b: 'ja' if b else ''
+    r1 = lambda v: round(v, 1)
+    tabs = []
+    tabs.append(('Overzicht', ['Onderdeel', 'Aantal'], [
+        ['Ritten', T['ritten']], ['Thuislevering', T['ic']], ['Click & Collect', T['cc']],
+        ['Stops', S['stops']], ['Installaties', S['inst']], ['Afzetten', S['afzet']],
+        ['Niet uitgepakt', nu_echt], ['% niet uitgepakt van de afzetten', r1(avg)],
+        ['Vinkje fout, enkel in notitie', S.get('nu_notitie', 0)],
+        ['Niet geleverd, afwijking', S['afw']], ['Klant afwezig', S.get('afw_afwezig', 0)],
+        ['Klant afwezig zonder volledig bewijs', sum(1 for a in af if a['onvolledig'])],
+        ['Ritten niet zelf afgesloten', T['auto']], ['Stops niet afgewerkt in de app', S['pend']],
+        ['Klachten over deze periode', sum(1 for k in kl if k.get('rit_in_periode'))],
+        ['Klachten over oudere ritten', sum(1 for k in kl if not k.get('rit_in_periode'))]]))
+    vv = sorted([p for p in people if p['score']], key=lambda p: (-p['score'], -p['nu_echt']))
+    tabs.append(('Voorvallen', ['Naam', 'Firma', 'Ritten chauffeur', 'Ritten bijrijder', 'Niet uitgepakt', 'Vinkje fout',
+                                'Stops niet in app', 'Rit niet afgesloten', 'Te laat 301', 'Afwezig zonder bewijs', 'Klachten', 'Schade', 'Totaal'],
+                 [[p['naam'], p.get('firma') or '', p['rc'], p['rb'], p['nu_echt'], p['nu_notitie'], p['pend'], p['auto'],
+                   p['afw_ch'], p['afw_onvolledig'], p['klachten'], p['schade'], p['score']] for p in vv]))
+    rk = sorted([p for p in people if p['afzet']], key=lambda p: (-p['nu_echt'], -p['pct']))
+    tabs.append(('Niet uitgepakt', ['Naam', 'Afzetten', 'Niet uitgepakt', '% van afzetten', 'Vinkje fout', 'Op vraag klant', 'Buren of afwezig', 'Andere reden'],
+                 [[p['naam'], p['afzet'], p['nu_echt'], r1(p['pct']), p['nu_notitie'], p['nu_klant'], p['nu_buren'], p['nu_andere']] for p in rk]))
+    ov = sorted(people, key=lambda p: (-p['stops'], -(p['rc'] + p['rb'])))
+    tabs.append(('Per persoon', ['Naam', 'Firma', 'Ritten chauffeur', 'Ritten bijrijder', 'Stops', 'Installaties', 'Afzetten', 'Niet uitgepakt',
+                                 '% niet uitgepakt', 'Niet geleverd', 'Klant afwezig', 'Bewijs onvolledig', 'Klantscore', 'Beoordelingen'],
+                 [[p['naam'], p.get('firma') or '', p['rc'], p['rb'], p['stops'], p['inst'], p['afzet'], p['nu_echt'], r1(p['pct']),
+                   p['afw'], p.get('afw_afwezig', 0), p['afw_onvolledig'], p['rating'] if p['n_rating'] else '', p['n_rating']] for p in ov]))
+    ac = sorted([p for p in people if p['rc']], key=lambda p: (-p['auto'], -pct(p['auto'], p['rc'])))
+    tabs.append(('Niet afgesloten', ['Chauffeur', 'Ritten als chauffeur', 'Niet zelf afgesloten', '%', 'Afsluiten gestart, niet afgerond'],
+                 [[p['naam'], p['rc'], p['auto'], r1(pct(p['auto'], p['rc'])), p['auto_begonnen']] for p in ac]))
+    tabs.append(('Stops niet in app', ['Dag', 'Rit', 'Ploeg', 'Stops open'],
+                 [[x['dag'], x['ride_number'], x['ploeg'], x['pending']] for x in (data.get('pending_ritten') or [])]))
+    tabs.append(('Afwijkingen', ['Dag', 'Rit', 'Klant', 'Gemeente', 'Ploeg', 'Code', 'Afwijking', "Foto's", 'Klant afwezig', 'Bewijs onvolledig', 'Notitie'],
+                 [[a['dag'], a['ride_number'], a['customer_name'], a['city'], a['ploeg'], a.get('code') or '', a.get('omschrijving') or 'geen code',
+                   a.get('n_fotos') or 0, jn(a.get('afw_afwezig')), jn(a['onvolledig']), (a.get('notitie') or '')[:300]] for a in af]))
+    tabs.append(('Klachten', ['Ontvangen', 'Ritdag', 'Soort', 'Chauffeur', 'Bijrijder', 'Klacht', 'Wat we verbeteren', 'Status', 'Rit in deze periode'],
+                 [[k['ontvangen'], k['ritdag'] or '', k['type'], k['chauffeur'], k['bijrijder'], k['kort'], k['verbeter'], k['status'],
+                   jn(k.get('rit_in_periode'))] for k in kl]))
+    tabs.append(('Detail niet uitgepakt', ['Dag', 'Rit', 'Klant', 'Gemeente', 'Ploeg', 'Soort', 'Vinkje fout', 'Reden of notitie'],
+                 [[x['dag'], x['ride_number'], x['customer_name'], x['city'], x['ploeg'], CAT.get(x['cat'], x['cat']),
+                   jn(x.get('bron') == 'notitie'), (x['reden'] or '')[:300]] for x in (data.get('niet_uitgepakt') or [])]))
+    tabs.append(('Detail niet afgesloten', ['Dag', 'Rit', 'Soort', 'Chauffeur', 'Bijrijder', 'Hoe afgesloten'],
+                 [[a['dag'], a['ride_number'] or '', 'C&C' if a['ride_type'] == 'click_collect' else 'IC', a['chauffeur'], a['bijrijder'], a['hoe']]
+                  for a in (data.get('auto_ritten') or [])]))
+    tabs.append(('Berichten', ['Bericht per chauffeur'], [[m.replace('*', '')] for m in msgs]))
+    return tabs
+
+def write_xlsx(path, title, period, tabs):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    wb = Workbook(); first = True
+    for name, cols, rows in tabs:
+        ws = wb.active if first else wb.create_sheet(); first = False
+        ws.title = name[:31]
+        ws.append([f'{title} – {period}']); ws['A1'].font = Font(bold=True, size=12)
+        ws.append(cols)
+        for c in ws[2]:
+            c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='0F2A4A')
+            c.alignment = Alignment(wrap_text=True, vertical='top')
+        for r in rows:
+            ws.append(r)
+        for i, col in enumerate(cols, 1):
+            longest = max([len(str(col))] + [len(str(r[i - 1])) for r in rows if i - 1 < len(r)])
+            ws.column_dimensions[get_column_letter(i)].width = 90 if name == 'Berichten' else min(60, max(8, longest + 2))
+        if name == 'Berichten':
+            for row in ws.iter_rows(min_row=3):
+                for c in row: c.alignment = Alignment(wrap_text=True, vertical='top')
+        ws.freeze_panes = 'A3'
+        if rows: ws.auto_filter.ref = f"A2:{get_column_letter(len(cols))}{len(rows) + 2}"
+    wb.save(path)
+
+def write_sheet_csv(path, title, period, tabs):
+    """Eén CSV met de tabellen onder elkaar, om als Google-spreadsheet op te laden. Zonder de berichten."""
+    import csv
+    with open(path, 'w', newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        w.writerow([f'{title} – {period}'])
+        for name, cols, rows in tabs:
+            if name == 'Berichten':
+                continue
+            w.writerow([]); w.writerow([name.upper()]); w.writerow(cols)
+            for r in rows:
+                w.writerow([str(v).replace('.', ',') if isinstance(v, float) else v for v in r])
+
 def main():
     src, out, title, period = sys.argv[1:5]
     data = json.load(open(src))
@@ -384,8 +474,13 @@ def main():
         data = data['rows'][0]['data']
     if isinstance(data, str):
         data = json.loads(data)
+    import copy
+    raw = copy.deepcopy(data)
     page, msgs, mail = build(data, title, period)
     base = os.path.splitext(out)[0]
+    tabs = export_tables(raw, msgs)
+    write_xlsx(base + '.xlsx', title, period, tabs)
+    write_sheet_csv(base + '.sheet.csv', title, period, tabs)
     open(base + '.html', 'w').write(page)
     open(base + '.mail.html', 'w').write(mail)
     open(base + '.berichten.txt', 'w').write('\n\n'.join(msgs))
