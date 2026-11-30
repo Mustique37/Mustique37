@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "mcp__Lovable__query_database",
+      "mcp__Lovable__get_database_status",
+      "mcp__Lovable__send_message",
+      "mcp__Lovable__get_message",
+      "mcp__Lovable__list_messages",
+      "mcp__Lovable__list_edits",
+      "mcp__Lovable__get_diff",
+      "mcp__Lovable__read_file",
+      "mcp__Lovable__grep_files",
+      "mcp__Lovable__list_files",
+      "mcp__Lovable__get_project",
+      "mcp__Lovable__get_project_knowledge",
+      "mcp__Lovable__list_projects",
+      "mcp__Lovable__list_workspaces",
+      "mcp__Lovable__deploy_project",
+      "mcp__Gmail__search_threads",
+      "mcp__Gmail__get_thread",
+      "mcp__Gmail__get_message",
+      "mcp__Gmail__list_drafts",
+      "mcp__Gmail__get_draft",
+      "mcp__Gmail__list_labels",
+      "mcp__Gmail__download_gmail_attachment",
+      "mcp__Google_Drive__search_files",
+      "mcp__Google_Drive__read_file_content",
+      "mcp__Google_Drive__download_file_content",
+      "mcp__Google_Drive__get_file_metadata",
+      "mcp__Google_Drive__list_recent_files",
+      "mcp__Google_Calendar__list_calendars",
+      "mcp__Google_Calendar__list_events",
+      "mcp__Google_Calendar__get_event",
+      "mcp__Google_Calendar__search_events"
+    ]
+  }
+}
