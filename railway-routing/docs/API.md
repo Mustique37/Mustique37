@@ -87,6 +87,7 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes |
 | `options.timeLimitS` | nee | Maximale rekentijd per deelgebied in seconden |
 | `options.clusterMaxStops` | nee | Maximum aantal stops per geografisch deelgebied, standaard 800 |
+| `options.maxStopsPerRoute` | nee | Harde grens op het aantal stops per route. Stops die nergens meer passen, komen in `unassigned` |
 | `options.vehicleCapacity` | nee | Maximum aantal pakjes per wagen |
 | `options.includeGeometry` | nee | `true` geeft per route de weglijn mee als lijst `[lng, lat]` |
 
@@ -158,7 +159,7 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
 
 - `distanceM` is de totale afstand van de route, inclusief de rit van en naar het depot.
 - `firstToLastM` is de afstand van stop 1 tot de laatste stop.
-- `stops` staat in de volgorde waarin de chauffeur rijdt. `eta` is het geplande aankomstuur.
+- `stops` staat in de volgorde waarin de chauffeur rijdt. `eta` is het geplande aankomstuur. `arrivalS` is hetzelfde uur in seconden vanaf middernacht.
 - Elke stop uit de opdracht staat precies één keer in een route of in `unassigned`. De API controleert dat voor ze antwoordt.
 
 ## DELETE /v1/jobs/{jobId}
@@ -173,7 +174,7 @@ Wegafstand en rijtijd langs punten in een vaste volgorde, zonder te optimalisere
 { "points": [ { "lat": 50.8466, "lng": 4.3517 }, { "lat": 50.9, "lng": 4.1 } ], "includeGeometry": false }
 ```
 
-Antwoord: `{ "distanceM": 23100, "durationS": 1500, "legs": [ { "distanceM": 23100, "durationS": 1500 } ], "geometry": null }`
+Antwoord: `{ "distanceM": 23100, "durationS": 1500, "drivingS": 1500, "legs": [ { "distanceM": 23100, "durationS": 1500 } ], "geometry": null }`. `drivingS` is dezelfde rijtijd als `durationS`, onder de naam die ook in de routes van `/v1/optimize` staat.
 
 ## Fouten
 

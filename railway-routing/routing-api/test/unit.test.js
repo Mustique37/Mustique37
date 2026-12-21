@@ -333,6 +333,14 @@ test("VROOM krijgt maximale afstand, rijtijd en balans per wagen mee, zonder sto
     assert.equal(captured.vehicles[0].max_travel_time, 36_000);
     assert.equal(captured.vehicles[0].max_tasks, Math.ceil(5 * 1.1));
     assert.equal(JSON.stringify(captured).includes("stop-"), false);
+
+    const capped = normalizeOptimizeRequest(
+      { depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(10), options: { maxStopsPerRoute: 4, mode: "max_vehicles" } },
+      config,
+    );
+    await createVroomClient(config).solve({ stops: capped.stops, vehicles: capped.vehicles, depot: capped.depot, end: capped.end, options: capped.options });
+    assert.equal(captured.vehicles[0].max_tasks, 4);
+    assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(2), options: { maxStopsPerRoute: 0 } }, config), /maxStopsPerRoute/);
   } finally {
     srv.close();
   }
