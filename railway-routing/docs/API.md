@@ -79,9 +79,12 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `stops[].parcels` | nee | Aantal pakjes, standaard 1 |
 | `stops[].serviceS` | nee | Stoptijd in seconden. Standaard `defaultServiceS` plus `extraParcelS` per extra pakje |
 | `stops[].timeWindow` | nee | Tijdvenster `{ "start": "UU:MM", "end": "UU:MM" }` |
-| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens |
+| `stops[].group` | nee | Groep voor de strategie `groups`, bijvoorbeeld de provincie. Tekst van 1 tot 60 tekens, geen persoonsgegevens |
+| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens. Geef in die modus genoeg wagens om alles in te plannen: de API gebruikt er zo weinig mogelijk |
 | `options.shiftStart`, `shiftEnd` | nee | Werkvenster, standaard 08:00 tot 21:00 |
 | `options.maxDistanceKm` | nee | Maximum aantal km per wagen over de weg, bijvoorbeeld 500 |
+| `options.maxFirstToLastKm` | nee | Maximum aantal km van de eerste tot de laatste stop, bijvoorbeeld 193. De rit van en naar het vertrekpunt telt niet mee voor deze grens, maar de rijtijd ervan telt wel mee in het werkvenster. Met deze optie geldt `maxDistanceKm` niet |
+| `options.strategy` | nee | `global` (standaard): alle stops samen. `regions`: eerst één regio per wagen, daarna de beste rit per regio. `groups`: routes blijven binnen de `group` van de stops, bijvoorbeeld per provincie, met minstens één wagen per groep |
 | `options.maxDrivingTimeS` | nee | Maximale rijtijd per wagen in seconden, zonder stoptijd |
 | `options.balanceTolerance` | nee | Toegelaten afwijking in aantal stops per route bij `all_vehicles`. Standaard 0,1: hoogstens 10 procent boven het gemiddelde |
 | `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes |

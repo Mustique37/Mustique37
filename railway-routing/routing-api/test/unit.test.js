@@ -12,6 +12,7 @@ import { sanitize } from "../src/logger.js";
 import { createApp } from "../src/server.js";
 import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
+import { firstToLastMatrix } from "../src/optimizer.js";
 
 const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
 const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
@@ -341,6 +342,70 @@ test("VROOM krijgt maximale afstand, rijtijd en balans per wagen mee, zonder sto
     await createVroomClient(config).solve({ stops: capped.stops, vehicles: capped.vehicles, depot: capped.depot, end: capped.end, options: capped.options });
     assert.equal(captured.vehicles[0].max_tasks, 4);
     assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(2), options: { maxStopsPerRoute: 0 } }, config), /maxStopsPerRoute/);
+  } finally {
+    srv.close();
+  }
+});
+
+test("strategie regio's: één regio per wagen, elke stop precies één keer", () => {
+  const config = baseConfig();
+  const req = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 6 }, stops: syntheticStops(300), options: { strategy: "regions" } }, config);
+  const clusters = planClusters(req);
+  assert.equal(clusters.length, 6);
+  assert.deepEqual(clusters.map((c) => c.vehicleIdx.length), [1, 1, 1, 1, 1, 1]);
+  const all = clusters.flatMap((c) => c.stopIdx).sort((a, b) => a - b);
+  assert.deepEqual(all, Array.from({ length: 300 }, (_, i) => i));
+  assert.ok(Math.max(...clusters.map((c) => c.stopIdx.length)) <= Math.ceil((300 / 6) * 1.05));
+});
+
+test("strategie groepen: routes blijven binnen de groep, wagens naar werklast", () => {
+  const config = baseConfig();
+  const stops = syntheticStops(120).map((s, i) => ({ ...s, group: i < 90 ? "Oost-Vlaanderen" : "Antwerpen" }));
+  const req = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 4 }, stops, options: { strategy: "groups" } }, config);
+  const clusters = planClusters(req);
+  assert.equal(clusters.length, 2);
+  for (const c of clusters) assert.equal(new Set(c.stopIdx.map((i) => req.stops[i].group)).size, 1);
+  assert.equal(clusters.reduce((s, c) => s + c.vehicleIdx.length, 0), 4);
+  const few = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops, options: { strategy: "groups" } }, config);
+  assert.throws(() => planClusters(few), (e) => e.code === "too_few_vehicles");
+  assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(2), options: { strategy: "x" } }, config), /strategy/);
+  assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: [{ ...syntheticStops(1)[0], group: "x".repeat(61) }] }, config), /group/);
+});
+
+test("eerste-tot-laatste-km: vertrekpunt op 0 km, echte rijtijden, VROOM krijgt de tabel", async () => {
+  const fakeOsrm = { table: async (pts) => ({
+    durations: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 600 + i + j))),
+    distances: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 10_000 + i + j))),
+  }) };
+  const vehicles = [{ start: DEPOT }, { start: DEPOT }, { start: { lat: 50.5, lng: 4.9 } }];
+  const stops = syntheticStops(3);
+  const m = await firstToLastMatrix(fakeOsrm, vehicles, stops);
+  assert.deepEqual(m.startIndex, [0, 0, 1]);
+  assert.equal(m.stopOffset, 2);
+  for (const i of [0, 1]) for (let j = 0; j < 5; j++) assert.equal(m.distances[i][j], 0), assert.equal(m.distances[j][i], 0);
+  assert.equal(m.distances[2][3], 10_005);
+  assert.equal(m.durations[0][2], 602);
+
+  let captured;
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      captured = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: 0, routes: [], unassigned: [], summary: {} }));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  try {
+    const config = baseConfig({ VROOM_URL: `http://127.0.0.1:${srv.address().port}` });
+    const req = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 3 }, stops, options: { maxFirstToLastKm: 193, maxDistanceKm: 500 } }, config);
+    await createVroomClient(config).solve({ stops: req.stops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: req.options, matrix: m });
+    assert.equal(captured.jobs[0].location_index, 2);
+    assert.equal(captured.jobs[0].location, undefined);
+    assert.deepEqual(captured.vehicles.map((v) => [v.start_index, v.end_index]), [[0, 0], [0, 0], [1, 1]]);
+    assert.equal(captured.vehicles[0].max_distance, 193_000);
+    assert.ok(captured.matrices.car.durations && captured.matrices.car.distances);
   } finally {
     srv.close();
   }

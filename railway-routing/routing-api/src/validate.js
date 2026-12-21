@@ -77,6 +77,14 @@ export function normalizeOptimizeRequest(body, config) {
   const vehicleCapacity = intInRange(options.vehicleCapacity, "options.vehicleCapacity", 1, 100_000, null);
   // Harde grens op het aantal stops per route, bovenop de balans.
   const maxStopsPerRoute = intInRange(options.maxStopsPerRoute, "options.maxStopsPerRoute", 1, 5000, null);
+  // Grens op de km van de eerste tot de laatste stop; de rit van en naar het vertrekpunt telt niet mee voor deze grens.
+  const maxFirstToLastKm = intInRange(options.maxFirstToLastKm, "options.maxFirstToLastKm", 1, 2000, null);
+  // "global": alle stops samen optimaliseren. "regions": eerst één regio per chauffeur, daarna de beste rit per regio.
+  // "groups": routes blijven binnen de groep van elke stop, bijvoorbeeld de provincie.
+  const strategy = options.strategy ?? "global";
+  if (!["global", "regions", "groups"].includes(strategy)) {
+    throw new ValidationError('options.strategy moet "global", "regions" of "groups" zijn');
+  }
   const includeGeometry = options.includeGeometry === true;
 
   // Voertuigen: een aantal, of een lijst met eigen instellingen.
@@ -141,7 +149,14 @@ export function normalizeOptimizeRequest(body, config) {
       if (endS <= start) throw new ValidationError(`stops[${i}].timeWindow is ongeldig`);
       timeWindow = [start, endS];
     }
-    return { id, lat: point.lat, lng: point.lng, parcels, serviceS, timeWindow };
+    let group = null;
+    if (s.group !== undefined && s.group !== null) {
+      if (typeof s.group !== "string" || s.group.length < 1 || s.group.length > 60) {
+        throw new ValidationError(`stops[${i}].group moet een tekst van 1 tot 60 tekens zijn`);
+      }
+      group = s.group;
+    }
+    return { id, lat: point.lat, lng: point.lng, parcels, serviceS, timeWindow, group };
   });
 
   return {
@@ -160,6 +175,8 @@ export function normalizeOptimizeRequest(body, config) {
       clusterMaxStops,
       balanceTolerance,
       maxStopsPerRoute,
+      maxFirstToLastKm,
+      strategy,
       includeGeometry,
     },
   };

@@ -19,10 +19,12 @@ export function createVroomClient(config) {
    * @param {Array} p.stops    genormaliseerde stops van deze cluster
    * @param {Array} p.vehicles genormaliseerde voertuigen van deze cluster
    */
-  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel }) {
+  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel, matrix }) {
     const useCapacity = vehicles.some((v) => v.capacity);
     const jobs = stops.map((s, i) => {
-      const job = { id: i + 1, location: [s.lng, s.lat], service: s.serviceS };
+      const job = matrix
+        ? { id: i + 1, location_index: matrix.stopOffset + i, service: s.serviceS }
+        : { id: i + 1, location: [s.lng, s.lat], service: s.serviceS };
       if (useCapacity) job.delivery = [s.parcels];
       if (s.timeWindow) job.time_windows = [s.timeWindow];
       return job;
@@ -36,17 +38,19 @@ export function createVroomClient(config) {
       : balanced;
 
     const vroomVehicles = vehicles.map((v, i) => {
-      const vehicle = {
-        id: i + 1,
-        profile: "car",
-        start: [v.start.lng, v.start.lat],
-        time_window: [v.shiftStart, v.shiftEnd],
-      };
-      if (end === "depot") vehicle.end = [depot.lng, depot.lat];
+      const vehicle = { id: i + 1, profile: "car", time_window: [v.shiftStart, v.shiftEnd] };
+      if (matrix) {
+        vehicle.start_index = matrix.startIndex[i];
+        if (end === "depot") vehicle.end_index = matrix.startIndex[i];
+      } else {
+        vehicle.start = [v.start.lng, v.start.lat];
+        if (end === "depot") vehicle.end = [v.start.lng, v.start.lat];
+      }
       if (useCapacity) vehicle.capacity = [v.capacity ?? 1_000_000];
       if (maxTasks) vehicle.max_tasks = maxTasks;
       if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS;
-      if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
+      if (matrix && options.maxFirstToLastKm) vehicle.max_distance = options.maxFirstToLastKm * 1000;
+      else if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
       // In de modus "zo weinig mogelijk wagens" kost elke gebruikte wagen extra.
       if (options.mode === "max_vehicles") vehicle.costs = { fixed: 36_000 };
       return vehicle;
@@ -60,7 +64,12 @@ export function createVroomClient(config) {
       `${config.vroomUrl}/`,
       {
         method: "POST",
-        body: { jobs, vehicles: vroomVehicles, options: vroomOptions },
+        body: {
+          jobs,
+          vehicles: vroomVehicles,
+          options: vroomOptions,
+          ...(matrix ? { matrices: { car: { durations: matrix.durations, distances: matrix.distances } } } : {}),
+        },
         timeoutMs: config.vroomTimeoutMs,
         retries: 1,
         signal,
