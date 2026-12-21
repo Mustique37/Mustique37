@@ -1,0 +1,62 @@
+import { requestJson, UpstreamError } from "./http.js";
+
+// Client voor OSRM: gezondheid en echte wegafstanden over het wegennet.
+export function createOsrmClient(config) {
+  const base = `${config.osrmUrl}`;
+  const profile = config.osrmProfile;
+  const fmt = (p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
+
+  async function health() {
+    const started = Date.now();
+    try {
+      const { status, data } = await requestJson(
+        "osrm",
+        `${base}/nearest/v1/${profile}/${fmt(config.statusProbe)}?number=1`,
+        { timeoutMs: 10_000, retries: 0 },
+      );
+      const ok = status === 200 && data?.code === "Ok";
+      return {
+        ok,
+        latencyMs: Date.now() - started,
+        dataVersion: typeof data?.data_version === "string" ? data.data_version : null,
+        error: ok ? null : `OSRM antwoordde met ${data?.code ?? `HTTP ${status}`}`,
+      };
+    } catch (err) {
+      return { ok: false, latencyMs: Date.now() - started, dataVersion: null, error: err.message };
+    }
+  }
+
+  /**
+   * Route langs de punten in deze volgorde. Lange routes worden in delen berekend,
+   * met behoud van de volgorde; het overlappende punt telt maar één keer.
+   */
+  async function route(points, { includeGeometry = false, signal } = {}) {
+    const chunk = Math.max(2, config.osrmMaxRoutePoints);
+    const legs = [];
+    const geometry = [];
+    for (let startIdx = 0; startIdx < points.length - 1; startIdx += chunk - 1) {
+      const part = points.slice(startIdx, startIdx + chunk);
+      if (part.length < 2) break;
+      const overview = includeGeometry ? "full&geometries=geojson" : "false";
+      const url = `${base}/route/v1/${profile}/${part.map(fmt).join(";")}?overview=${overview}&steps=false&continue_straight=false`;
+      const { status, data } = await requestJson("osrm", url, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal });
+      if (status !== 200 || data?.code !== "Ok" || !data.routes?.length) {
+        throw new UpstreamError("osrm", `OSRM kon geen route berekenen: ${data?.code ?? `HTTP ${status}`}`, {
+          status,
+          code: "routing_failed",
+        });
+      }
+      const r = data.routes[0];
+      for (const leg of r.legs) legs.push({ distanceM: leg.distance, durationS: leg.duration });
+      if (includeGeometry && r.geometry?.coordinates) {
+        const coords = r.geometry.coordinates;
+        geometry.push(...(geometry.length ? coords.slice(1) : coords));
+      }
+    }
+    const distanceM = legs.reduce((s, l) => s + l.distanceM, 0);
+    const durationS = legs.reduce((s, l) => s + l.durationS, 0);
+    return { distanceM, durationS, legs, geometry: includeGeometry ? geometry : null };
+  }
+
+  return { health, route };
+}

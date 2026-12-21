@@ -1,0 +1,339 @@
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { makeAuthenticator } from "../src/auth.js";
+import { apportionVehicles, balancedKMeans, haversineKm, planClusters } from "../src/cluster.js";
+import { loadConfig } from "../src/config.js";
+import { JobManager, requestFingerprint } from "../src/jobs.js";
+import { sanitize } from "../src/logger.js";
+import { createApp } from "../src/server.js";
+import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
+import { createVroomClient } from "../src/vroom.js";
+
+const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
+const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
+
+// Synthetische punten in Noord-België, deterministisch.
+function syntheticStops(n, seed = 7) {
+  let a = seed;
+  const rand = () => {
+    a = (a * 1664525 + 1013904223) % 4294967296;
+    return a / 4294967296;
+  };
+  return Array.from({ length: n }, (_, i) => ({
+    id: `stop-${i + 1}`,
+    lat: 50.75 + rand() * 0.6,
+    lng: 3.3 + rand() * 1.2,
+    parcels: 1 + Math.floor(rand() * 2),
+  }));
+}
+
+const DEPOT = { lat: 50.8466, lng: 4.3517 };
+
+test("config weigert een korte sleutel", () => {
+  assert.throws(() => loadConfig({ ROUTING_API_KEY: "kort" }), /ROUTING_API_KEY/);
+});
+
+test("config bouwt de private adressen van VROOM en OSRM", () => {
+  const std = baseConfig();
+  assert.equal(std.vroomUrl, "http://vroom.railway.internal:3000");
+  assert.equal(std.osrmUrl, "http://osrm.railway.internal:5000");
+  const ref = baseConfig({ VROOM_HOST: "vroom-x.railway.internal", VROOM_PORT: "3100", OSRM_HOST: "fd12::5", OSRM_PORT: "5001" });
+  assert.equal(ref.vroomUrl, "http://vroom-x.railway.internal:3100");
+  assert.equal(ref.osrmUrl, "http://[fd12::5]:5001");
+  const url = baseConfig({ VROOM_URL: "http://elders:9000/", VROOM_HOST: "genegeerd" });
+  assert.equal(url.vroomUrl, "http://elders:9000");
+  assert.throws(() => baseConfig({ OSRM_PORT: "99999" }), /OSRM_PORT/);
+});
+
+test("authenticatie met Bearer en X-API-Key", () => {
+  const ok = makeAuthenticator(KEY);
+  assert.equal(ok({ authorization: `Bearer ${KEY}` }), true);
+  assert.equal(ok({ "x-api-key": KEY }), true);
+  assert.equal(ok({ authorization: "Bearer fout" }), false);
+  assert.equal(ok({}), false);
+});
+
+test("logs bevatten geen coördinaten of id's", () => {
+  const out = sanitize({ lat: 51, lng: 3, stopId: "x", stops: 5, msg: "ok", list: [1, 2], name: "Jan" });
+  assert.deepEqual(out, { stops: 5, msg: "ok" });
+});
+
+test("validatie normaliseert een geldige opdracht", () => {
+  const cfg = baseConfig();
+  const req = normalizeOptimizeRequest(
+    { depot: DEPOT, vehicles: { count: 3 }, stops: syntheticStops(10), options: { shiftStart: "07:30" } },
+    cfg,
+  );
+  assert.equal(req.vehicles.length, 3);
+  assert.equal(req.vehicles[0].id, "route-01");
+  assert.equal(req.options.shiftStart, 7.5 * 3600);
+  assert.equal(req.stops.length, 10);
+  assert.ok(req.stops.every((s) => s.serviceS >= cfg.defaultServiceS));
+});
+
+test("validatie weigert dubbele id's en punten buiten België", () => {
+  const cfg = baseConfig();
+  const stops = syntheticStops(2);
+  stops[1].id = stops[0].id;
+  assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops }, cfg), ValidationError);
+  assert.throws(
+    () =>
+      normalizeOptimizeRequest(
+        { depot: DEPOT, vehicles: { count: 1 }, stops: [{ id: "a", lat: 48.85, lng: 2.35 }] },
+        cfg,
+      ),
+    /buiten het toegelaten gebied/,
+  );
+});
+
+test("clustering: 2.500 stops, compacte en gebalanceerde zones", () => {
+  const stops = syntheticStops(2500);
+  const assignment = balancedKMeans(stops, 4, { maxSize: 800 });
+  const sizes = [0, 0, 0, 0];
+  assignment.forEach((c) => (sizes[c] += 1));
+  assert.equal(sizes.reduce((s, v) => s + v, 0), 2500);
+  assert.ok(Math.max(...sizes) <= 800, `te grote zone: ${sizes}`);
+});
+
+test("voertuigen worden volledig en minstens één per zone verdeeld", () => {
+  const counts = apportionVehicles([10, 30, 60], 20);
+  assert.equal(counts.reduce((s, v) => s + v, 0), 20);
+  assert.ok(counts.every((c) => c >= 1));
+  assert.ok(counts[2] > counts[0]);
+});
+
+test("planClusters: elke stop en elk voertuig precies één keer", () => {
+  const cfg = baseConfig({ CLUSTER_MAX_STOPS: "700" });
+  const req = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 20 }, stops: syntheticStops(2500) }, cfg);
+  const clusters = planClusters(req);
+  const stopSeen = new Set();
+  const vehSeen = new Set();
+  for (const c of clusters) {
+    for (const i of c.stopIdx) {
+      assert.ok(!stopSeen.has(i));
+      stopSeen.add(i);
+    }
+    for (const v of c.vehicleIdx) {
+      assert.ok(!vehSeen.has(v));
+      vehSeen.add(v);
+    }
+    assert.ok(c.vehicleIdx.length >= 1);
+  }
+  assert.equal(stopSeen.size, 2500);
+  assert.equal(vehSeen.size, 20);
+  assert.ok(clusters.length >= 4);
+});
+
+test("vingerafdruk is gelijk voor identieke opdrachten", () => {
+  assert.equal(requestFingerprint({ a: 1, b: [1, 2] }), requestFingerprint({ b: [1, 2], a: 1 }));
+  assert.notEqual(requestFingerprint({ a: 1 }), requestFingerprint({ a: 2 }));
+});
+
+test("wachtrij: dubbele opdracht wordt niet opnieuw berekend", async () => {
+  let runs = 0;
+  const jm = new JobManager({
+    runner: async () => {
+      runs += 1;
+      await new Promise((r) => setTimeout(r, 30));
+      return { summary: {}, routes: [], unassigned: [] };
+    },
+  });
+  const request = { stops: [{ id: "a" }], vehicles: [{ id: "v" }] };
+  const a = jm.submit(request);
+  const b = jm.submit(request);
+  assert.equal(a.job.id, b.job.id);
+  assert.equal(b.deduplicated, true);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(runs, 1);
+  assert.equal(jm.get(a.job.id).status, "done");
+  const c = jm.submit(request);
+  assert.equal(c.deduplicated, true, "een klare opdracht wordt hergebruikt");
+});
+
+test("wachtrij: mislukte opdracht mag opnieuw, annuleren werkt", async () => {
+  const jm = new JobManager({
+    maxConcurrent: 1,
+    runner: async (_r, { signal }) =>
+      new Promise((_resolve, reject) => {
+        const t = setTimeout(() => reject(Object.assign(new Error("stuk"), { code: "optimization_failed" })), 30);
+        signal.addEventListener("abort", () => {
+          clearTimeout(t);
+          reject(Object.assign(new Error("geannuleerd"), { code: "cancelled" }));
+        });
+      }),
+  });
+  const first = jm.submit({ stops: [{ id: "x" }], vehicles: [{ id: "v" }] });
+  const queued = jm.submit({ stops: [{ id: "y" }], vehicles: [{ id: "v" }] });
+  assert.equal(jm.cancel(queued.job.id), true);
+  assert.equal(jm.get(queued.job.id).status, "cancelled");
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(jm.get(first.job.id).status, "failed");
+  const again = jm.submit({ stops: [{ id: "x" }], vehicles: [{ id: "v" }] });
+  assert.equal(again.deduplicated, false);
+});
+
+test("opdrachten blijven bewaard na een herstart", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "routing-"));
+  try {
+    const jm = new JobManager({ dataDir: dir, runner: async () => ({ summary: { ok: 1 }, routes: [], unassigned: [] }) });
+    await jm.init();
+    const { job } = jm.submit({ stops: [{ id: "a" }], vehicles: [{ id: "v" }] });
+    await new Promise((r) => setTimeout(r, 50));
+    const jm2 = new JobManager({ dataDir: dir, runner: async () => ({}) });
+    await jm2.init();
+    assert.equal(jm2.get(job.id).status, "done");
+    assert.deepEqual(jm2.get(job.id).result.summary, { ok: 1 });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// Nep-VROOM en nep-OSRM voor een volledige API-test zonder netwerk.
+function fakeClients() {
+  const vroom = {
+    health: async () => ({ ok: true, latencyMs: 1, error: null }),
+    solve: async ({ stops, vehicles, options }) => {
+      const routes = vehicles.map((_, v) => ({ vehicleIdx: v, stopIdx: [], arrivals: [], startS: options.shiftStart, endS: null }));
+      stops.forEach((_, i) => {
+        const r = routes[i % vehicles.length];
+        r.stopIdx.push(i);
+        r.arrivals.push(options.shiftStart + 600 * r.stopIdx.length);
+      });
+      routes.forEach((r) => (r.endS = r.arrivals.at(-1) ?? options.shiftStart));
+      return { routes: routes.filter((r) => r.stopIdx.length), unassignedIdx: [] };
+    },
+  };
+  const osrm = {
+    health: async () => ({ ok: true, latencyMs: 1, dataVersion: null, error: null }),
+    route: async (points) => {
+      const legs = [];
+      for (let i = 1; i < points.length; i++) {
+        const km = haversineKm(points[i - 1], points[i]) * 1.3;
+        legs.push({ distanceM: km * 1000, durationS: (km / 50) * 3600 });
+      }
+      return {
+        distanceM: legs.reduce((s, l) => s + l.distanceM, 0),
+        durationS: legs.reduce((s, l) => s + l.durationS, 0),
+        legs,
+        geometry: null,
+      };
+    },
+  };
+  return { vroom, osrm };
+}
+
+async function withServer(fn, extraConfig = {}) {
+  const config = baseConfig(extraConfig);
+  const { server } = createApp(config, { ...fakeClients(), log: { info() {}, warn() {}, error() {}, debug() {} } });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await fn(base);
+  } finally {
+    server.close();
+  }
+}
+
+const auth = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
+
+test("API: health is publiek, de rest vraagt een sleutel", async () => {
+  await withServer(async (base) => {
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/v1/status`)).status, 401);
+    const status = await (await fetch(`${base}/v1/status`, { headers: auth })).json();
+    assert.equal(status.vroom.ok, true);
+    assert.equal(status.osrm.ok, true);
+  });
+});
+
+test("API: optimalisatie van 2.500 stops met 20 wagens, niets kwijt of dubbel", async () => {
+  await withServer(
+    async (base) => {
+      const stops = syntheticStops(2500);
+      const res = await fetch(`${base}/v1/optimize`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ depot: DEPOT, end: "depot", vehicles: { count: 20 }, stops }),
+      });
+      assert.equal(res.status, 202);
+      const { jobId } = await res.json();
+      let job;
+      for (let i = 0; i < 100; i++) {
+        job = await (await fetch(`${base}/v1/jobs/${jobId}`, { headers: auth })).json();
+        if (job.status === "done" || job.status === "failed") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.equal(job.status, "done", JSON.stringify(job.error));
+      const ids = job.result.routes.flatMap((r) => r.stops.map((s) => s.id));
+      assert.equal(ids.length, 2500);
+      assert.equal(new Set(ids).size, 2500);
+      for (const r of job.result.routes) {
+        assert.ok(r.distanceM >= r.firstToLastM, "totaal moet minstens de afstand tussen eerste en laatste stop zijn");
+        assert.ok(r.depotToFirstM > 0);
+      }
+      assert.equal(job.result.summary.vehiclesAvailable, 20);
+      assert.ok(job.result.summary.clusters >= 4);
+
+      // Dezelfde opdracht opnieuw: geen nieuwe berekening.
+      const again = await fetch(`${base}/v1/optimize`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ depot: DEPOT, end: "depot", vehicles: { count: 20 }, stops }),
+      });
+      assert.equal(again.status, 200);
+      assert.equal((await again.json()).jobId, jobId);
+    },
+    { CLUSTER_MAX_STOPS: "700" },
+  );
+});
+
+test("API: ongeldige invoer geeft 400 met uitleg", async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/v1/optimize`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ depot: DEPOT, vehicles: { count: 0 }, stops: [] }),
+    });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.error.code, "invalid_request");
+  });
+});
+
+test("VROOM krijgt maximale afstand, rijtijd en balans per wagen mee, zonder stop-id's", async () => {
+  let captured;
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      captured = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: 0, routes: [], unassigned: [], summary: {} }));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  try {
+    const config = baseConfig({ VROOM_URL: `http://127.0.0.1:${srv.address().port}` });
+    const req = normalizeOptimizeRequest(
+      {
+        depot: DEPOT,
+        vehicles: { count: 2 },
+        stops: syntheticStops(10),
+        options: { maxDistanceKm: 500, maxDrivingTimeS: 36_000, balanceTolerance: 0.1 },
+      },
+      config,
+    );
+    await createVroomClient(config).solve({ stops: req.stops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: req.options });
+    assert.equal(captured.jobs.length, 10);
+    assert.equal(captured.vehicles[0].max_distance, 500_000);
+    assert.equal(captured.vehicles[0].max_travel_time, 36_000);
+    assert.equal(captured.vehicles[0].max_tasks, Math.ceil(5 * 1.1));
+    assert.equal(JSON.stringify(captured).includes("stop-"), false);
+  } finally {
+    srv.close();
+  }
+});
