@@ -97,6 +97,7 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `options.countDepotKm` | nee | `false`: de km van het vertrekpunt naar de eerste stop en van de laatste stop terug tellen niet mee voor de kost en voor `maxDistanceKm`. De rijtijd ervan telt wel mee in het werkvenster. Standaard `true` |
 | `options.earlyStart` | nee | Vroege start voor verre ritten, hoogstens 4 regels, bijvoorbeeld `[{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }]`. Een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken. Andere ritten vertrekken op `shiftStart`. Elk uur moet voor `shiftStart` liggen |
 | `options.firstDeliveryAt` | nee | Geen levering voor dit uur, `UU:MM`. Standaard `shiftStart` zodra `earlyStart` gebruikt wordt |
+| `options.maxRouteDurationS` | nee | Hoogstens zoveel seconden per rit, gemeten vanaf het echte vertrek, bijvoorbeeld 43200 voor 12 uur. Met `earlyStart` rekent de API in twee stappen: eerst een snelle berekening om te zien welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn vertrekuur. Een rit die om 05:00 vertrekt, is dan uiterlijk om 17:00 klaar |
 
 Voorbeeld voor zo weinig mogelijk brandstof, zonder terugrit en met vroege start voor verre ritten:
 
@@ -107,6 +108,7 @@ Voorbeeld voor zo weinig mogelijk brandstof, zonder terugrit en met vroege start
     "costMode": "distance", "countDepotKm": false,
     "shiftStart": "07:00", "shiftEnd": "21:00",
     "earlyStart": [{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }],
+    "maxRouteDurationS": 43200,
     "explorationLevel": 5, "timeLimitS": 900, "clusterMaxStops": 5000
   }
 }

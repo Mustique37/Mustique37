@@ -41,7 +41,9 @@ export function createVroomClient(config) {
     const earliestStart = Math.min(...(options.earlyStart ?? []).map((r) => r.startS), Infinity);
     const distanceCost = options.costMode === "distance";
     const vroomVehicles = vehicles.map((v, i) => {
-      const vehicle = { id: i + 1, profile: "car", time_window: [Math.min(v.shiftStart, earliestStart), v.shiftEnd] };
+      // exactWindow: tweede stap van een berekening met maxRouteDurationS, het venster ligt dan vast per wagen.
+      const from = v.exactWindow ? v.shiftStart : Math.min(v.shiftStart, earliestStart);
+      const vehicle = { id: i + 1, profile: "car", time_window: [from, v.shiftEnd] };
       if (matrix) {
         vehicle.start_index = matrix.startIndex[i];
         if (end === "depot") vehicle.end_index = matrix.startIndex[i];

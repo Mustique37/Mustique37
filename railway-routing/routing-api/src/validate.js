@@ -117,6 +117,8 @@ export function normalizeOptimizeRequest(body, config) {
       })
       .sort((a, b) => b.minDriveS - a.minDriveS);
   }
+  // Hoogstens zoveel seconden per rit, gemeten vanaf het echte vertrek in het depot.
+  const maxRouteDurationS = intInRange(options.maxRouteDurationS, "options.maxRouteDurationS", 1800, 86_400, null);
   // Geen levering voor dit uur. Standaard shiftStart zodra earlyStart gebruikt wordt.
   const firstDeliveryS =
     options.firstDeliveryAt !== undefined && options.firstDeliveryAt !== null
@@ -220,6 +222,7 @@ export function normalizeOptimizeRequest(body, config) {
       countDepotKm,
       earlyStart,
       firstDeliveryS,
+      maxRouteDurationS,
     },
   };
 }

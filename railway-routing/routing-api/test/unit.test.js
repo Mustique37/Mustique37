@@ -12,7 +12,7 @@ import { sanitize } from "../src/logger.js";
 import { createApp } from "../src/server.js";
 import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
-import { applyStartRules, earliestServiceS, firstToLastMatrix } from "../src/optimizer.js";
+import { applyStartRules, earliestServiceS, firstToLastMatrix, runOptimization, startClasses } from "../src/optimizer.js";
 
 const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
 const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
@@ -482,4 +482,55 @@ test("kost op km, depot-km tellen niet, vroege start voor verre ritten, vertrek 
   } finally {
     srv.close();
   }
+});
+
+test("hoogstens 12 uur per rit: tweede stap met een vast venster per vertrekuur", async () => {
+  const config = baseConfig();
+  const at = (h, m) => h * 3600 + m * 60;
+  const req = normalizeOptimizeRequest(
+    {
+      depot: DEPOT, end: "last_stop", vehicles: { count: 3 }, stops: syntheticStops(6),
+      options: {
+        shiftStart: "07:00", shiftEnd: "21:00", maxRouteDurationS: 12 * 3600,
+        earlyStart: [{ start: "05:00", minDriveMinutes: 120 }, { start: "06:00", minDriveMinutes: 60 }],
+      },
+    },
+    config,
+  );
+  assert.equal(req.options.maxRouteDurationS, 43_200);
+  const classes = startClasses(req.vehicles, [{ vehicleIdx: 0, startS: at(5, 0) }, { vehicleIdx: 1, startS: at(6, 40) }], req.options);
+  assert.deepEqual(classes.map((v) => [v.shiftStart, v.shiftEnd, v.exactWindow]), [
+    [at(5, 0), at(17, 0), true], [at(6, 0), at(18, 0), true], [at(7, 0), at(19, 0), true],
+  ]);
+  assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(1), options: { maxRouteDurationS: 60 } }, config), /maxRouteDurationS/);
+
+  const calls = [];
+  const vroom = {
+    solve: async ({ vehicles, explorationLevel, options }) => {
+      calls.push({ windows: vehicles.map((v) => [v.shiftStart, v.shiftEnd, Boolean(v.exactWindow)]), explorationLevel, timeLimitS: options.timeLimitS });
+      const routes = vehicles.map((_, i) => ({
+        vehicleIdx: i, stopIdx: [2 * i, 2 * i + 1], arrivals: [at(7, 30), at(8, 0)], startS: i === 0 ? at(5, 0) : at(7, 0), endS: at(8, 4),
+      }));
+      return { routes, unassignedIdx: [] };
+    },
+  };
+  const osrm = {
+    fromOne: async (_o, pts) => ({ durations: pts.map(() => 1800), distances: pts.map(() => 0) }),
+    route: async (points) => ({
+      distanceM: 1000 * (points.length - 1), durationS: 60 * (points.length - 1),
+      legs: points.slice(1).map(() => ({ distanceM: 1000, durationS: 60 })), geometry: null,
+    }),
+  };
+  const result = await runOptimization(req, { vroom, osrm, config });
+  assert.equal(calls.length, 2, "eerst een snelle berekening, daarna de echte");
+  assert.ok(calls[0].explorationLevel <= 2);
+  assert.equal(calls[0].timeLimitS, 300);
+  assert.deepEqual(calls[1].windows, [[at(5, 0), at(17, 0), true], [at(7, 0), at(19, 0), true], [at(7, 0), at(19, 0), true]]);
+  assert.equal(result.summary.assigned, 6);
+
+  const plain = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 3 }, stops: syntheticStops(6), options: { shiftStart: "07:00", maxRouteDurationS: 10 * 3600 } }, config);
+  calls.length = 0;
+  await runOptimization(plain, { vroom, osrm, config });
+  assert.equal(calls.length, 1, "zonder vroege start volstaat één berekening");
+  assert.deepEqual(calls[0].windows[0], [at(7, 0), at(17, 0), false]);
 });

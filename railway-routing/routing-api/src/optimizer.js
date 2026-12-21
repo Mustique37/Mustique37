@@ -56,6 +56,20 @@ export function earliestServiceS(d, options) {
   return e;
 }
 
+/**
+ * Vast werkvenster per wagen na een eerste berekening: het vertrekuur van zijn rit afgerond naar het uur van de
+ * startregel, en hoogstens maxRouteDurationS lang. Wagens zonder rit vertrekken op hun gewone uur.
+ */
+export function startClasses(vehicles, routes, options) {
+  const tiers = [...options.earlyStart.map((r) => r.startS), options.shiftStart].sort((a, b) => a - b);
+  const tierOf = (s) => tiers.filter((t) => t <= s + 59).at(-1) ?? tiers[0];
+  return vehicles.map((v, i) => {
+    const r = routes.find((x) => x.vehicleIdx === i);
+    const start = r && Number.isFinite(r.startS) ? Math.min(tierOf(r.startS), v.shiftStart) : v.shiftStart;
+    return { ...v, shiftStart: start, shiftEnd: Math.min(v.shiftEnd, start + options.maxRouteDurationS), exactWindow: true };
+  });
+}
+
 /** Stops met het tijdvenster dat volgt uit firstDeliveryAt en earlyStart, met behoud van een eigen venster. */
 export async function applyStartRules(request, osrm, signal) {
   const { stops, vehicles, depot, options } = request;
@@ -100,13 +114,26 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     const cStops = cluster.stopIdx.map((i) => solveStops[i]);
     const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
     const matrix = useMatrix ? await firstToLastMatrix(osrm, cVehicles, cStops, signal) : undefined;
+    const solveZone = async (zoneVehicles, zoneOptions = options, explorationLevel = undefined) => {
+      try {
+        return await vroom.solve({ stops: cStops, vehicles: zoneVehicles, depot, end, options: zoneOptions, signal, matrix, explorationLevel });
+      } catch (err) {
+        if (err.code === "cancelled" || !(err instanceof UpstreamError) || !err.retryable) throw err;
+        log?.warn("zone opnieuw met lager zoekniveau", { zone: n + 1, reason: err.code });
+        return vroom.solve({ stops: cStops, vehicles: zoneVehicles, depot, end, options: zoneOptions, signal, explorationLevel: 0, matrix });
+      }
+    };
     let solution;
-    try {
-      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, matrix });
-    } catch (err) {
-      if (err.code === "cancelled" || !(err instanceof UpstreamError) || !err.retryable) throw err;
-      log?.warn("zone opnieuw met lager zoekniveau", { zone: n + 1, reason: err.code });
-      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, explorationLevel: 0, matrix });
+    if (options.maxRouteDurationS && options.earlyStart?.length) {
+      // Twee stappen: eerst bepalen welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn
+      // vertrekuur, hoogstens maxRouteDurationS lang. Zo is een rit die om 05:00 vertrekt ook vroeger klaar.
+      const quick = { ...options, timeLimitS: Math.min(options.timeLimitS ?? 300, 300) };
+      const first = await solveZone(cVehicles, quick, Math.min(options.explorationLevel, 2));
+      solution = await solveZone(startClasses(cVehicles, first.routes, options));
+    } else if (options.maxRouteDurationS) {
+      solution = await solveZone(cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + options.maxRouteDurationS) })));
+    } else {
+      solution = await solveZone(cVehicles);
     }
     for (const r of solution.routes) {
       routes.push({
