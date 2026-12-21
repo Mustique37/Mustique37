@@ -534,3 +534,38 @@ test("hoogstens 12 uur per rit: tweede stap met een vast venster per vertrekuur"
   assert.equal(calls.length, 1, "zonder vroege start volstaat één berekening");
   assert.deepEqual(calls[0].windows[0], [at(7, 0), at(17, 0), false]);
 });
+
+test("balans is een voorkeur: blijven er stops over door de balans, dan opnieuw zonder maximum per rit", async () => {
+  const config = baseConfig();
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: syntheticStops(6), options: { balanceTolerance: 0.2 } }, config);
+  assert.equal(req.options.balanceTolerance, 0.2);
+  const calls = [];
+  const vroom = {
+    solve: async ({ stops, vehicles, options }) => {
+      calls.push(options.balanceTolerance);
+      // Met balans passen maar 4 stops, zonder balans alle 6.
+      const take = options.balanceTolerance == null ? stops.length : 4;
+      const idx = Array.from({ length: take }, (_, i) => i);
+      return { routes: [{ vehicleIdx: 0, stopIdx: idx, arrivals: idx.map((i) => 30_000 + i * 600), startS: 28_800, endS: 40_000 }], unassignedIdx: Array.from({ length: stops.length - take }, (_, i) => take + i) };
+    },
+  };
+  const osrm = {
+    route: async (points) => ({ distanceM: 1000 * (points.length - 1), durationS: 60 * (points.length - 1), legs: points.slice(1).map(() => ({ distanceM: 1000, durationS: 60 })), geometry: null }),
+  };
+  const result = await runOptimization(req, { vroom, osrm, config });
+  assert.deepEqual(calls, [0.2, null]);
+  assert.equal(result.summary.assigned, 6);
+  assert.equal(result.summary.balanceRelaxed, 1);
+
+  // Met een expliciet maximum per rit blijft dat maximum hard.
+  const hard = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(6), options: { balanceTolerance: 0.2, maxStopsPerRoute: 4 } }, config);
+  calls.length = 0;
+  const r2 = await runOptimization(hard, { vroom, osrm, config });
+  assert.deepEqual(calls, [0.2]);
+  assert.equal(r2.summary.unassigned, 2);
+
+  // null = geen balans.
+  const none = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(6), options: { balanceTolerance: null } }, config);
+  assert.equal(none.options.balanceTolerance, null);
+  assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(2), options: { balanceTolerance: 3 } }, config), /balanceTolerance/);
+});

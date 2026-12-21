@@ -86,7 +86,7 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `options.maxFirstToLastKm` | nee | Maximum aantal km van de eerste tot de laatste stop, bijvoorbeeld 193. De rit van en naar het vertrekpunt telt niet mee voor deze grens, maar de rijtijd ervan telt wel mee in het werkvenster. Met deze optie geldt `maxDistanceKm` niet |
 | `options.strategy` | nee | `global` (standaard): alle stops samen. `regions`: eerst één regio per wagen, daarna de beste rit per regio. `groups`: routes blijven binnen de `group` van de stops, bijvoorbeeld per provincie, met minstens één wagen per groep |
 | `options.maxDrivingTimeS` | nee | Maximale rijtijd per wagen in seconden, zonder stoptijd |
-| `options.balanceTolerance` | nee | Toegelaten afwijking in aantal stops per route bij `all_vehicles`. Standaard 0,1: hoogstens 10 procent boven het gemiddelde |
+| `options.balanceTolerance` | nee | Toegelaten afwijking in aantal stops per route bij `all_vehicles`. Standaard 0,1: hoogstens 10 procent boven het gemiddelde. `null` = geen balans. De balans is een voorkeur: blijven er stops over terwijl alleen de balans een maximum per rit oplegt, dan rekent de API opnieuw zonder dat maximum en houdt de oplossing met de meeste ingeplande stops. `summary.balanceRelaxed` telt de deelgebieden waar dat gebeurde. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
 | `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes |
 | `options.timeLimitS` | nee | Maximale rekentijd per deelgebied in seconden |
 | `options.clusterMaxStops` | nee | Maximum aantal stops per geografisch deelgebied, standaard 800 |
