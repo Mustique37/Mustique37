@@ -37,7 +37,8 @@ export function createOsrmClient(config) {
     for (let startIdx = 0; startIdx < points.length - 1; startIdx += chunk - 1) {
       const part = points.slice(startIdx, startIdx + chunk);
       if (part.length < 2) break;
-      const overview = includeGeometry ? "full&geometries=geojson" : "false";
+      // Vereenvoudigde weglijn: genoeg om op de kaart te tekenen, veel kleiner dan "full".
+      const overview = includeGeometry ? "simplified&geometries=geojson" : "false";
       const url = `${base}/route/v1/${profile}/${part.map(fmt).join(";")}?overview=${overview}&steps=false&continue_straight=false`;
       const { status, data } = await requestJson("osrm", url, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal });
       if (status !== 200 || data?.code !== "Ok" || !data.routes?.length) {
