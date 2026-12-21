@@ -37,8 +37,13 @@ export function createVroomClient(config) {
       ? Math.min(balanced ?? Infinity, options.maxStopsPerRoute)
       : balanced;
 
+    // Verre ritten mogen vroeger vertrekken; de tijdvensters van de stops bewaken wie dat echt mag.
+    const earliestStart = Math.min(...(options.earlyStart ?? []).map((r) => r.startS), Infinity);
+    const distanceCost = options.costMode === "distance";
     const vroomVehicles = vehicles.map((v, i) => {
-      const vehicle = { id: i + 1, profile: "car", time_window: [v.shiftStart, v.shiftEnd] };
+      // exactWindow: tweede stap van een berekening met maxRouteDurationS, het venster ligt dan vast per wagen.
+      const from = v.exactWindow ? v.shiftStart : Math.min(v.shiftStart, earliestStart);
+      const vehicle = { id: i + 1, profile: "car", time_window: [from, v.shiftEnd] };
       if (matrix) {
         vehicle.start_index = matrix.startIndex[i];
         if (end === "depot") vehicle.end_index = matrix.startIndex[i];
@@ -51,8 +56,10 @@ export function createVroomClient(config) {
       if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS;
       if (matrix && options.maxFirstToLastKm) vehicle.max_distance = options.maxFirstToLastKm * 1000;
       else if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
-      // In de modus "zo weinig mogelijk wagens" kost elke gebruikte wagen extra.
-      if (options.mode === "max_vehicles") vehicle.costs = { fixed: 36_000 };
+      // Kost op km: 1 per meter, tijd kost niets. Anders kost 1 per seconde, de standaard van VROOM.
+      if (distanceCost) vehicle.costs = { per_hour: 0, per_km: 1000 };
+      // In de modus "zo weinig mogelijk wagens" kost elke gebruikte wagen extra: 10 uur of 10.000 km.
+      if (options.mode === "max_vehicles") vehicle.costs = { ...vehicle.costs, fixed: distanceCost ? 10_000_000 : 36_000 };
       return vehicle;
     });
 
@@ -86,13 +93,22 @@ export function createVroomClient(config) {
       });
     }
 
-    const routes = (data.routes ?? []).map((r) => ({
-      vehicleIdx: r.vehicle - 1,
-      stopIdx: r.steps.filter((s) => s.type === "job").map((s) => s.id - 1),
-      arrivals: r.steps.filter((s) => s.type === "job").map((s) => s.arrival),
-      startS: r.steps.find((s) => s.type === "start")?.arrival ?? null,
-      endS: r.steps.at(-1)?.arrival ?? null,
-    }));
+    const routes = (data.routes ?? []).map((r) => {
+      const jobs = r.steps.filter((s) => s.type === "job");
+      const begin = (s) => s.arrival + (s.waiting_time ?? 0);
+      const first = jobs[0];
+      const last = r.steps.at(-1);
+      return {
+        vehicleIdx: r.vehicle - 1,
+        stopIdx: jobs.map((s) => s.id - 1),
+        // Begin van elke levering, na eventueel wachten op het tijdvenster.
+        arrivals: jobs.map(begin),
+        // Vertrek zo laat als mogelijk: wachten op de eerste levering gebeurt in het depot, niet bij de klant.
+        startS: first ? begin(first) - (first.duration ?? 0) : r.steps.find((s) => s.type === "start")?.arrival ?? null,
+        // Zonder terugrit is de rit klaar na de laatste levering.
+        endS: !last ? null : last.type === "job" ? begin(last) + (last.service ?? 0) : last.arrival,
+      };
+    });
     const unassignedIdx = (data.unassigned ?? []).map((u) => u.id - 1);
     return { routes, unassignedIdx, summary: data.summary ?? null };
   }

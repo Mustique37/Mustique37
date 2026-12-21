@@ -73,5 +73,25 @@ export function createOsrmClient(config) {
     return { durations: round(data.durations), distances: round(data.distances) };
   }
 
-  return { health, route, table };
+  /** Rijtijden en afstanden van één vertrekpunt naar elk punt, in delen van hoogstens 2.000 punten per aanvraag. */
+  async function fromOne(origin, points, { signal } = {}) {
+    const durations = [];
+    const distances = [];
+    for (let i = 0; i < points.length; i += 2000) {
+      const part = points.slice(i, i + 2000);
+      const url = `${base}/table/v1/${profile}/${[origin, ...part].map(fmt).join(";")}?sources=0&annotations=duration,distance`;
+      const { status, data } = await requestJson("osrm", url, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal });
+      if (status !== 200 || data?.code !== "Ok") {
+        throw new UpstreamError("osrm", `OSRM kon geen rijtijden vanaf het depot berekenen: ${data?.code ?? `HTTP ${status}`}`, {
+          status,
+          code: "routing_failed",
+        });
+      }
+      durations.push(...data.durations[0].slice(1).map((v) => Math.round(v ?? 0)));
+      distances.push(...data.distances[0].slice(1).map((v) => Math.round(v ?? 0)));
+    }
+    return { durations, distances };
+  }
+
+  return { health, route, table, fromOne };
 }

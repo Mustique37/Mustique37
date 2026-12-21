@@ -64,7 +64,7 @@ export default defineRailway(() => {
       VROOM_MAX_LOCATIONS: "12000",
       VROOM_MAX_VEHICLES: "500",
       VROOM_TIMEOUT_MS: "900000",
-      VROOM_BODY_LIMIT: "50mb",
+      VROOM_BODY_LIMIT: "300mb",
     },
   });
 

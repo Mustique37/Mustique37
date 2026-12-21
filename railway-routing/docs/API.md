@@ -93,6 +93,28 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `options.maxStopsPerRoute` | nee | Harde grens op het aantal stops per route. Stops die nergens meer passen, komen in `unassigned` |
 | `options.vehicleCapacity` | nee | Maximum aantal pakjes per wagen |
 | `options.includeGeometry` | nee | `true` geeft per route de weglijn mee als lijst `[lng, lat]` |
+| `options.costMode` | nee | `time` (standaard): zo weinig mogelijk uren. `distance`: zo weinig mogelijk km, dus zo weinig mogelijk brandstof. Met `mode: "max_vehicles"` telt eerst het aantal wagens, daarna de km of de uren |
+| `options.countDepotKm` | nee | `false`: de km van het vertrekpunt naar de eerste stop en van de laatste stop terug tellen niet mee voor de kost en voor `maxDistanceKm`. De rijtijd ervan telt wel mee in het werkvenster. Standaard `true` |
+| `options.earlyStart` | nee | Vroege start voor verre ritten, hoogstens 4 regels, bijvoorbeeld `[{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }]`. Een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken. Andere ritten vertrekken op `shiftStart`. Elk uur moet voor `shiftStart` liggen |
+| `options.firstDeliveryAt` | nee | Geen levering voor dit uur, `UU:MM`. Standaard `shiftStart` zodra `earlyStart` gebruikt wordt |
+| `options.maxRouteDurationS` | nee | Hoogstens zoveel seconden per rit, gemeten vanaf het echte vertrek, bijvoorbeeld 43200 voor 12 uur. Met `earlyStart` rekent de API in twee stappen: eerst een snelle berekening om te zien welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn vertrekuur. Een rit die om 05:00 vertrekt, is dan uiterlijk om 17:00 klaar |
+
+Voorbeeld voor zo weinig mogelijk brandstof, zonder terugrit en met vroege start voor verre ritten:
+
+```json
+{
+  "end": "last_stop",
+  "options": {
+    "costMode": "distance", "countDepotKm": false,
+    "shiftStart": "07:00", "shiftEnd": "21:00",
+    "earlyStart": [{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }],
+    "maxRouteDurationS": 43200,
+    "explorationLevel": 5, "timeLimitS": 900, "clusterMaxStops": 5000
+  }
+}
+```
+
+Met `clusterMaxStops` tot 5000 rekent de API alle stops in één geheel, wat de kortste routes geeft. Reken met ongeveer 3 tot 15 minuten voor 2.000 stops, afhankelijk van `explorationLevel` en `timeLimitS`.
 
 Optioneel: de header `Idempotency-Key: <tekst>`. Twee keer dezelfde sleutel geeft dezelfde opdracht terug. Zonder sleutel herkent de API een identieke opdracht aan de inhoud.
 
@@ -138,9 +160,9 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
     "engine": "vroom",
     "stops": 2500, "assigned": 2500, "unassigned": 0, "parcels": 3740,
     "vehiclesAvailable": 20, "vehiclesUsed": 20, "clusters": 4,
-    "distanceM": 2836000, "firstToLastM": 2219000,
+    "distanceM": 2836000, "countedDistanceM": 2836000, "firstToLastM": 2219000,
     "drivingS": 52000, "serviceS": 360000,
-    "latestEndTime": "19:02", "computeMs": 74300
+    "earliestStartTime": "08:00", "latestEndTime": "19:02", "computeMs": 74300
   },
   "routes": [
     {
@@ -148,7 +170,8 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
       "stopCount": 125, "parcelCount": 190,
       "distanceM": 141800, "drivingS": 9100, "serviceS": 18100, "durationS": 27200,
       "startTime": "08:00", "endTime": "15:33",
-      "depotToFirstM": 22000, "firstToLastM": 98000, "firstToLastS": 6300, "lastToEndM": 21800,
+      "countedDistanceM": 141800, "depotToFirstM": 22000, "depotToFirstS": 1500,
+      "firstToLastM": 98000, "firstToLastS": 6300, "lastToEndM": 21800,
       "stops": [
         { "id": "a1b2c3", "parcels": 2, "arrivalS": 30120, "eta": "08:22",
           "legDistanceM": 22000, "cumulativeDistanceM": 22000 }
@@ -162,6 +185,8 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
 
 - `distanceM` is de totale afstand van de route, inclusief de rit van en naar het depot.
 - `firstToLastM` is de afstand van stop 1 tot de laatste stop.
+- `countedDistanceM` zijn de km die meetellen: gelijk aan `distanceM`, of aan `firstToLastM` met `countDepotKm: false`.
+- `startTime` is het vertrek in het depot, zo laat als mogelijk: wie op een tijdvenster moet wachten, wacht in het depot en niet bij de klant. `endTime` is het einde van de laatste levering, of de aankomst in het depot met `end: "depot"`.
 - `stops` staat in de volgorde waarin de chauffeur rijdt. `eta` is het geplande aankomstuur. `arrivalS` is hetzelfde uur in seconden vanaf middernacht.
 - Elke stop uit de opdracht staat precies één keer in een route of in `unassigned`. De API controleert dat voor ze antwoordt.
 

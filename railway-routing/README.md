@@ -212,7 +212,7 @@ Het oude `railway.json` wordt niet gebruikt: Railway vervangt het door dit TypeS
 | `VROOM_MAX_LOCATIONS` | 12000 | Standaard laat VROOM 1.000 locaties toe; hier verhoogd |
 | `VROOM_MAX_VEHICLES` | 500 | Standaard 200; hier verhoogd |
 | `VROOM_TIMEOUT_MS` | 900000 | Maximale rekentijd |
-| `VROOM_BODY_LIMIT` | 50mb | Maximale grootte van een opdracht |
+| `VROOM_BODY_LIMIT` | 300mb | Maximale grootte van een opdracht. Een eigen afstandstabel voor 2.000 stops is ongeveer 60 MB |
 
 ### osrm
 
