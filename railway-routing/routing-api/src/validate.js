@@ -75,6 +75,8 @@ export function normalizeOptimizeRequest(body, config) {
     throw new ValidationError("options.balanceTolerance moet tussen 0 en 2 liggen");
   }
   const vehicleCapacity = intInRange(options.vehicleCapacity, "options.vehicleCapacity", 1, 100_000, null);
+  // Harde grens op het aantal stops per route, bovenop de balans.
+  const maxStopsPerRoute = intInRange(options.maxStopsPerRoute, "options.maxStopsPerRoute", 1, 5000, null);
   const includeGeometry = options.includeGeometry === true;
 
   // Voertuigen: een aantal, of een lijst met eigen instellingen.
@@ -157,6 +159,7 @@ export function normalizeOptimizeRequest(body, config) {
       timeLimitS,
       clusterMaxStops,
       balanceTolerance,
+      maxStopsPerRoute,
       includeGeometry,
     },
   };

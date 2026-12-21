@@ -138,6 +138,8 @@ export function createApp(config, { vroom, osrm, log } = {}) {
       return send(res, 200, {
         distanceM: Math.round(road.distanceM),
         durationS: Math.round(road.durationS),
+        // Zelfde waarde onder de naam die ook in de routes van /v1/optimize staat.
+        drivingS: Math.round(road.durationS),
         legs: road.legs.map((l) => ({ distanceM: Math.round(l.distanceM), durationS: Math.round(l.durationS) })),
         geometry: road.geometry,
       });

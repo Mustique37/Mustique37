@@ -29,8 +29,11 @@ export function createVroomClient(config) {
     });
 
     const perVehicle = Math.ceil(stops.length / vehicles.length);
-    const maxTasks =
+    const balanced =
       options.mode === "all_vehicles" ? Math.max(1, Math.ceil(perVehicle * (1 + options.balanceTolerance))) : null;
+    const maxTasks = options.maxStopsPerRoute
+      ? Math.min(balanced ?? Infinity, options.maxStopsPerRoute)
+      : balanced;
 
     const vroomVehicles = vehicles.map((v, i) => {
       const vehicle = {
