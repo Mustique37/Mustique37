@@ -103,6 +103,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
 
   const routes = [];
   const unassigned = [];
+  let balanceRelaxedZones = 0;
   for (const [n, cluster] of clusters.entries()) {
     onProgress({
       phase: "optimalisatie",
@@ -124,16 +125,29 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       }
     };
     let solution;
+    let finalVehicles = cVehicles;
     if (options.maxRouteDurationS && options.earlyStart?.length) {
       // Twee stappen: eerst bepalen welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn
       // vertrekuur, hoogstens maxRouteDurationS lang. Zo is een rit die om 05:00 vertrekt ook vroeger klaar.
       const quick = { ...options, timeLimitS: Math.min(options.timeLimitS ?? 300, 300) };
       const first = await solveZone(cVehicles, quick, Math.min(options.explorationLevel, 2));
-      solution = await solveZone(startClasses(cVehicles, first.routes, options));
+      finalVehicles = startClasses(cVehicles, first.routes, options);
+      solution = await solveZone(finalVehicles);
     } else if (options.maxRouteDurationS) {
-      solution = await solveZone(cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + options.maxRouteDurationS) })));
+      finalVehicles = cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + options.maxRouteDurationS) }));
+      solution = await solveZone(finalVehicles);
     } else {
       solution = await solveZone(cVehicles);
+    }
+    // De balans is een voorkeur, geen harde grens. Blijven er stops over terwijl alleen de balans een maximum aantal
+    // stops per rit oplegt, dan opnieuw zonder dat maximum, en de oplossing met de meeste ingeplande stops houden.
+    if (solution.unassignedIdx.length > 0 && options.mode === "all_vehicles" && options.balanceTolerance != null && !options.maxStopsPerRoute) {
+      const free = await solveZone(finalVehicles, { ...options, balanceTolerance: null });
+      if (free.unassignedIdx.length < solution.unassignedIdx.length) {
+        log?.info("balans losgelaten om meer stops in te plannen", { zone: n + 1, voor: solution.unassignedIdx.length, na: free.unassignedIdx.length });
+        solution = free;
+        balanceRelaxedZones++;
+      }
     }
     for (const r of solution.routes) {
       routes.push({
@@ -232,6 +246,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     serviceS: resultRoutes.reduce((s, r) => s + r.serviceS, 0),
     latestEndTime: resultRoutes.map((r) => r.endTime).filter(Boolean).sort().at(-1) ?? null,
     earliestStartTime: resultRoutes.map((r) => r.startTime).filter(Boolean).sort()[0] ?? null,
+    // Aantal deelgebieden waar de balans losgelaten werd om alle stops in te plannen.
+    balanceRelaxed: balanceRelaxedZones,
     computeMs: Date.now() - started,
   };
   onProgress({ phase: "klaar", percent: 100, message: "Planning klaar" });

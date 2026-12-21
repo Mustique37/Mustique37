@@ -70,9 +70,11 @@ export function normalizeOptimizeRequest(body, config) {
   const clusterMaxStops = intInRange(options.clusterMaxStops, "options.clusterMaxStops", 50, 5000, config.clusterMaxStops);
   const defaultServiceS = intInRange(options.defaultServiceS, "options.defaultServiceS", 0, 7200, config.defaultServiceS);
   const extraParcelS = intInRange(options.extraParcelS, "options.extraParcelS", 0, 3600, 20);
-  const balanceTolerance = options.balanceTolerance === undefined ? 0.1 : Number(options.balanceTolerance);
-  if (!Number.isFinite(balanceTolerance) || balanceTolerance < 0 || balanceTolerance > 2) {
-    throw new ValidationError("options.balanceTolerance moet tussen 0 en 2 liggen");
+  // null = geen balans: geen maximum aantal stops per rit dat uit het gemiddelde volgt.
+  const balanceTolerance =
+    options.balanceTolerance === undefined ? 0.1 : options.balanceTolerance === null ? null : Number(options.balanceTolerance);
+  if (balanceTolerance !== null && (!Number.isFinite(balanceTolerance) || balanceTolerance < 0 || balanceTolerance > 2)) {
+    throw new ValidationError("options.balanceTolerance moet tussen 0 en 2 liggen, of null zijn");
   }
   const vehicleCapacity = intInRange(options.vehicleCapacity, "options.vehicleCapacity", 1, 100_000, null);
   // Harde grens op het aantal stops per route, bovenop de balans.
