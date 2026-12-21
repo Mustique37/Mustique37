@@ -86,6 +86,44 @@ export function normalizeOptimizeRequest(body, config) {
     throw new ValidationError('options.strategy moet "global", "regions" of "groups" zijn');
   }
   const includeGeometry = options.includeGeometry === true;
+  // Kost: "time" = zo weinig mogelijk uren, "distance" = zo weinig mogelijk km en dus brandstof.
+  const costMode = options.costMode ?? "time";
+  if (costMode !== "time" && costMode !== "distance") {
+    throw new ValidationError('options.costMode moet "time" of "distance" zijn');
+  }
+  // false: de km van het vertrekpunt naar de eerste stop en van de laatste stop terug tellen niet mee
+  // voor de kost en voor maxDistanceKm. De rijtijd telt altijd mee in het werkvenster.
+  if (options.countDepotKm !== undefined && typeof options.countDepotKm !== "boolean") {
+    throw new ValidationError("options.countDepotKm moet true of false zijn");
+  }
+  const countDepotKm = options.countDepotKm !== false;
+  // Vroege start voor verre ritten, bv. [{ start: "05:00", minDriveMinutes: 120 }, { start: "06:00", minDriveMinutes: 60 }]:
+  // een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken.
+  // Andere ritten vertrekken op shiftStart.
+  let earlyStart = [];
+  if (options.earlyStart !== undefined && options.earlyStart !== null) {
+    if (!Array.isArray(options.earlyStart) || options.earlyStart.length > 4) {
+      throw new ValidationError("options.earlyStart moet een lijst van hoogstens 4 regels zijn");
+    }
+    earlyStart = options.earlyStart
+      .map((r, i) => {
+        const startS = toSeconds(r?.start, `options.earlyStart[${i}].start`);
+        if (startS >= shiftStart) {
+          throw new ValidationError(`options.earlyStart[${i}].start moet voor options.shiftStart liggen`);
+        }
+        const minutes = intInRange(r?.minDriveMinutes, `options.earlyStart[${i}].minDriveMinutes`, 1, 600, null);
+        if (minutes === null) throw new ValidationError(`options.earlyStart[${i}].minDriveMinutes ontbreekt`);
+        return { startS, minDriveS: minutes * 60 };
+      })
+      .sort((a, b) => b.minDriveS - a.minDriveS);
+  }
+  // Geen levering voor dit uur. Standaard shiftStart zodra earlyStart gebruikt wordt.
+  const firstDeliveryS =
+    options.firstDeliveryAt !== undefined && options.firstDeliveryAt !== null
+      ? toSeconds(options.firstDeliveryAt, "options.firstDeliveryAt")
+      : earlyStart.length
+        ? shiftStart
+        : null;
 
   // Voertuigen: een aantal, of een lijst met eigen instellingen.
   let vehicles;
@@ -178,6 +216,10 @@ export function normalizeOptimizeRequest(body, config) {
       maxFirstToLastKm,
       strategy,
       includeGeometry,
+      costMode,
+      countDepotKm,
+      earlyStart,
+      firstDeliveryS,
     },
   };
 }

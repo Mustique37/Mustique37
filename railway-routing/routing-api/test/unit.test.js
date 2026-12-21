@@ -12,7 +12,7 @@ import { sanitize } from "../src/logger.js";
 import { createApp } from "../src/server.js";
 import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
-import { firstToLastMatrix } from "../src/optimizer.js";
+import { applyStartRules, earliestServiceS, firstToLastMatrix } from "../src/optimizer.js";
 
 const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
 const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
@@ -406,6 +406,79 @@ test("eerste-tot-laatste-km: vertrekpunt op 0 km, echte rijtijden, VROOM krijgt 
     assert.deepEqual(captured.vehicles.map((v) => [v.start_index, v.end_index]), [[0, 0], [0, 0], [1, 1]]);
     assert.equal(captured.vehicles[0].max_distance, 193_000);
     assert.ok(captured.matrices.car.durations && captured.matrices.car.distances);
+  } finally {
+    srv.close();
+  }
+});
+
+test("kost op km, depot-km tellen niet, vroege start voor verre ritten, vertrek zo laat als mogelijk", async () => {
+  const config = baseConfig();
+  const at = (h, m) => h * 3600 + m * 60;
+  const options = {
+    costMode: "distance",
+    countDepotKm: false,
+    shiftStart: "07:00",
+    shiftEnd: "21:00",
+    mode: "max_vehicles",
+    earlyStart: [{ start: "06:00", minDriveMinutes: 60 }, { start: "05:00", minDriveMinutes: 120 }],
+  };
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: syntheticStops(4), options }, config);
+  assert.equal(req.options.costMode, "distance");
+  assert.equal(req.options.countDepotKm, false);
+  assert.deepEqual(req.options.earlyStart, [{ startS: at(5, 0), minDriveS: 7200 }, { startS: at(6, 0), minDriveS: 3600 }]);
+  assert.equal(req.options.firstDeliveryS, at(7, 0));
+  assert.equal(earliestServiceS(20 * 60, req.options), at(7, 20), "dichtbij: vertrek om 07:00");
+  assert.equal(earliestServiceS(61 * 60, req.options), at(7, 1), "vanaf 1 uur: vertrek vanaf 06:00, nooit levering voor 07:00");
+  assert.equal(earliestServiceS(100 * 60, req.options), at(7, 40));
+  assert.equal(earliestServiceS(200 * 60, req.options), at(8, 20), "vanaf 2 uur: vertrek vanaf 05:00");
+
+  const bad = (o) => () => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(1), options: o }, config);
+  assert.throws(bad({ costMode: "geld" }), /costMode/);
+  assert.throws(bad({ countDepotKm: "nee" }), /countDepotKm/);
+  assert.throws(bad({ shiftStart: "07:00", earlyStart: [{ start: "07:30", minDriveMinutes: 60 }] }), /earlyStart/);
+  assert.throws(bad({ earlyStart: [{ start: "05:00" }] }), /minDriveMinutes/);
+  assert.equal(normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(1) }, config).options.firstDeliveryS, null);
+
+  const fakeOsrm = { fromOne: async (_o, pts) => ({ durations: pts.map((_, i) => [20, 100, 200, 0][i] * 60), distances: pts.map(() => 0) }) };
+  const solveStops = await applyStartRules(req, fakeOsrm);
+  assert.deepEqual(solveStops.map((s) => s.timeWindow), [
+    [at(7, 20), at(21, 0)], [at(7, 40), at(21, 0)], [at(8, 20), at(21, 0)], [at(7, 0), at(21, 0)],
+  ]);
+  assert.equal(req.stops[0].timeWindow, null, "de oorspronkelijke stops blijven ongewijzigd");
+
+  let captured;
+  const srv = http.createServer((rq, rs) => {
+    let body = "";
+    rq.on("data", (c) => (body += c));
+    rq.on("end", () => {
+      captured = JSON.parse(body);
+      rs.writeHead(200, { "content-type": "application/json" });
+      rs.end(JSON.stringify({ code: 0, unassigned: [], summary: {}, routes: [{ vehicle: 1, steps: [
+        { type: "start", arrival: at(5, 0), duration: 0 },
+        { type: "job", id: 2, arrival: at(6, 40), duration: 6000, waiting_time: 3600, service: 240 },
+        { type: "job", id: 3, arrival: 30_840, duration: 9000, waiting_time: 0, service: 240 },
+      ] }] }));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  try {
+    const vconfig = baseConfig({ VROOM_URL: `http://127.0.0.1:${srv.address().port}` });
+    const solved = await createVroomClient(vconfig).solve({ stops: solveStops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: req.options });
+    assert.deepEqual(captured.vehicles[0].costs, { per_hour: 0, per_km: 1000, fixed: 10_000_000 });
+    assert.deepEqual(captured.vehicles[0].time_window, [at(5, 0), at(21, 0)]);
+    assert.equal(captured.vehicles[0].end, undefined, "geen terugrit");
+    assert.deepEqual(captured.jobs[1].time_windows, [[at(7, 40), at(21, 0)]]);
+    const r = solved.routes[0];
+    assert.deepEqual(r.stopIdx, [1, 2]);
+    assert.equal(r.startS, at(6, 0), "vertrek om 06:00 in plaats van om 05:00 te wachten bij de klant");
+    assert.deepEqual(r.arrivals, [at(7, 40), 30_840]);
+    assert.equal(r.endS, 30_840 + 240, "klaar na de laatste levering");
+
+    const timeReq = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(2), options: { mode: "max_vehicles" } }, config);
+    await createVroomClient(vconfig).solve({ stops: timeReq.stops, vehicles: timeReq.vehicles, depot: timeReq.depot, end: timeReq.end, options: timeReq.options });
+    assert.deepEqual(captured.vehicles[0].costs, { fixed: 36_000 });
+    assert.deepEqual(captured.vehicles[0].time_window, [at(8, 0), at(21, 0)]);
+    assert.ok(captured.vehicles[0].end, "terug naar het depot is nog altijd de standaard");
   } finally {
     srv.close();
   }

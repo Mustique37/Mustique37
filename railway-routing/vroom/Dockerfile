@@ -15,7 +15,7 @@ ENV VROOM_ROUTER=osrm \
     VROOM_MAX_LOCATIONS=12000 \
     VROOM_MAX_VEHICLES=500 \
     VROOM_TIMEOUT_MS=900000 \
-    VROOM_BODY_LIMIT=50mb
+    VROOM_BODY_LIMIT=300mb
 
 EXPOSE 3000
 # Het basisimage gebruikt ENTRYPOINT /bin/bash; dit script schrijft de configuratie en start vroom-express.

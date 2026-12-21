@@ -43,6 +43,34 @@ export async function firstToLastMatrix(osrm, vehicles, stops, signal) {
 }
 
 /**
+ * Vroegste begin van een levering volgens de startregels.
+ * d = rijtijd van het depot naar de stop in seconden. Zonder vroege start kan een stop pas bediend worden
+ * door een wagen die op shiftStart vertrekt; met een regel mag de wagen vanaf het vroegere uur vertrekken.
+ */
+export function earliestServiceS(d, options) {
+  let e = options.firstDeliveryS ?? 0;
+  if (options.earlyStart?.length) {
+    const rule = options.earlyStart.find((r) => d >= r.minDriveS);
+    e = Math.max(e, (rule ? rule.startS : options.shiftStart) + d);
+  }
+  return e;
+}
+
+/** Stops met het tijdvenster dat volgt uit firstDeliveryAt en earlyStart, met behoud van een eigen venster. */
+export async function applyStartRules(request, osrm, signal) {
+  const { stops, vehicles, depot, options } = request;
+  if (!options.earlyStart?.length && options.firstDeliveryS === null) return stops;
+  const fromDepot = options.earlyStart?.length ? (await osrm.fromOne(depot, stops, { signal })).durations : null;
+  const latest = Math.max(...vehicles.map((v) => v.shiftEnd));
+  return stops.map((s, i) => {
+    const e = earliestServiceS(fromDepot ? fromDepot[i] : 0, options);
+    const [a, b] = s.timeWindow ?? [0, latest];
+    if (e <= a) return s;
+    return { ...s, timeWindow: [Math.min(e, b), b] };
+  });
+}
+
+/**
  * Voer een volledige optimalisatie uit.
  * Fasen: clustering, optimalisatie per cluster met VROOM, echte afstanden per route met OSRM.
  */
@@ -54,6 +82,11 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   const clusters = planClusters(request, { averageSpeedKmh: config.averageSpeedKmh });
   log?.info("clusters gepland", { clusters: clusters.length, stops: stops.length, vehicles: vehicles.length });
 
+  // Tijdvensters volgens de startregels; de oorspronkelijke stops blijven voor de uitvoer.
+  const solveStops = await applyStartRules(request, osrm, signal);
+  // Eigen afstandstabel met 0 km tussen vertrekpunt en stops wanneer die km niet mogen tellen.
+  const useMatrix = Boolean(options.maxFirstToLastKm) || options.countDepotKm === false;
+
   const routes = [];
   const unassigned = [];
   for (const [n, cluster] of clusters.entries()) {
@@ -64,9 +97,9 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       total: clusters.length,
       message: `Zone ${n + 1} van ${clusters.length} optimaliseren`,
     });
-    const cStops = cluster.stopIdx.map((i) => stops[i]);
+    const cStops = cluster.stopIdx.map((i) => solveStops[i]);
     const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
-    const matrix = options.maxFirstToLastKm ? await firstToLastMatrix(osrm, cVehicles, cStops, signal) : undefined;
+    const matrix = useMatrix ? await firstToLastMatrix(osrm, cVehicles, cStops, signal) : undefined;
     let solution;
     try {
       solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, matrix });
@@ -128,6 +161,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       };
     });
     const depotToFirstM = legs[0]?.distanceM ?? 0;
+    const depotToFirstS = legs[0]?.durationS ?? 0;
     const firstToLastM = legs.slice(1, m).reduce((s, l) => s + l.distanceM, 0);
     const firstToLastS = legs.slice(1, m).reduce((s, l) => s + l.durationS, 0);
     const lastToEndM = end === "depot" ? legs[m]?.distanceM ?? 0 : 0;
@@ -142,7 +176,10 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       durationS: r.endS !== null && r.startS !== null ? r.endS - r.startS : Math.round(road.durationS + serviceS),
       startTime: fmtClock(r.startS),
       endTime: fmtClock(r.endS),
+      // Km die meetellen: zonder de rit van en naar het vertrekpunt wanneer countDepotKm false is.
+      countedDistanceM: Math.round(options.countDepotKm === false ? firstToLastM : road.distanceM),
       depotToFirstM: Math.round(depotToFirstM),
+      depotToFirstS: Math.round(depotToFirstS),
       firstToLastM: Math.round(firstToLastM),
       firstToLastS: Math.round(firstToLastS),
       lastToEndM: Math.round(lastToEndM),
@@ -162,10 +199,12 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     vehiclesUsed: resultRoutes.length,
     clusters: clusters.length,
     distanceM: resultRoutes.reduce((s, r) => s + r.distanceM, 0),
+    countedDistanceM: resultRoutes.reduce((s, r) => s + r.countedDistanceM, 0),
     firstToLastM: resultRoutes.reduce((s, r) => s + r.firstToLastM, 0),
     drivingS: resultRoutes.reduce((s, r) => s + r.drivingS, 0),
     serviceS: resultRoutes.reduce((s, r) => s + r.serviceS, 0),
     latestEndTime: resultRoutes.map((r) => r.endTime).filter(Boolean).sort().at(-1) ?? null,
+    earliestStartTime: resultRoutes.map((r) => r.startTime).filter(Boolean).sort()[0] ?? null,
     computeMs: Date.now() - started,
   };
   onProgress({ phase: "klaar", percent: 100, message: "Planning klaar" });
