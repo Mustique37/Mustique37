@@ -59,5 +59,19 @@ export function createOsrmClient(config) {
     return { distanceM, durationS, legs, geometry: includeGeometry ? geometry : null };
   }
 
-  return { health, route };
+  /** Rijtijden en afstanden tussen alle punten, afgerond op hele seconden en meters. */
+  async function table(points, { signal } = {}) {
+    const url = `${base}/table/v1/${profile}/${points.map(fmt).join(";")}?annotations=duration,distance`;
+    const { status, data } = await requestJson("osrm", url, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal });
+    if (status !== 200 || data?.code !== "Ok") {
+      throw new UpstreamError("osrm", `OSRM kon geen afstandstabel berekenen: ${data?.code ?? `HTTP ${status}`}`, {
+        status,
+        code: "routing_failed",
+      });
+    }
+    const round = (m) => m.map((row) => row.map((v) => Math.round(v ?? 0)));
+    return { durations: round(data.durations), distances: round(data.distances) };
+  }
+
+  return { health, route, table };
 }

@@ -121,7 +121,43 @@ export function apportionVehicles(weights, vehicleCount) {
  */
 export function planClusters(request, { averageSpeedKmh = 45 } = {}) {
   const { stops, vehicles, depot, options } = request;
+  if (options.strategy === "regions") {
+    // Eén regio per chauffeur, ongeveer even veel stops per regio.
+    const k = Math.max(1, Math.min(vehicles.length, stops.length));
+    if (k === 1) return [{ index: 0, stopIdx: stops.map((_, i) => i), vehicleIdx: [0] }];
+    const assignment = balancedKMeans(stops, k, { maxSize: Math.ceil((stops.length / k) * 1.05) });
+    const groups = Array.from({ length: k }, () => []);
+    assignment.forEach((c, i) => groups[c].push(i));
+    return groups.filter((g) => g.length > 0).map((stopIdx, index) => ({ index, stopIdx, vehicleIdx: [index] }));
+  }
   const maxStops = options.clusterMaxStops;
+  if (options.strategy === "groups") {
+    // Elke groep apart, bijvoorbeeld per provincie. Een grote groep wordt verder in zones gesplitst.
+    const byGroup = new Map();
+    stops.forEach((s, i) => {
+      const g = s.group ?? "overig";
+      if (!byGroup.has(g)) byGroup.set(g, []);
+      byGroup.get(g).push(i);
+    });
+    const parts = [];
+    for (const idx of byGroup.values()) {
+      const kg = Math.ceil(idx.length / maxStops);
+      if (kg <= 1) {
+        parts.push(idx);
+        continue;
+      }
+      const sub = balancedKMeans(idx.map((i) => stops[i]), kg, { maxSize: Math.max(maxStops, Math.ceil(idx.length / kg)) });
+      const groups = Array.from({ length: kg }, () => []);
+      sub.forEach((c, j) => groups[c].push(idx[j]));
+      parts.push(...groups.filter((g) => g.length > 0));
+    }
+    if (parts.length > vehicles.length) {
+      const err = new Error(`Er zijn ${parts.length} groepen en maar ${vehicles.length} wagens: minstens één wagen per groep is nodig`);
+      err.code = "too_few_vehicles";
+      throw err;
+    }
+    return assignVehicles(parts, stops, vehicles, depot, averageSpeedKmh);
+  }
   let k = Math.ceil(stops.length / maxStops);
   k = Math.max(1, Math.min(k, vehicles.length));
   if (k === 1) {
@@ -131,7 +167,10 @@ export function planClusters(request, { averageSpeedKmh = 45 } = {}) {
   const groups = Array.from({ length: k }, () => []);
   assignment.forEach((c, i) => groups[c].push(i));
   const nonEmpty = groups.filter((g) => g.length > 0);
+  return assignVehicles(nonEmpty, stops, vehicles, depot, averageSpeedKmh);
+}
 
+function assignVehicles(nonEmpty, stops, vehicles, depot, averageSpeedKmh) {
   // Werkbelasting: stoptijd plus geschatte rijtijd tussen stops en van/naar het depot.
   const metersPerSecond = (averageSpeedKmh * 1000) / 3600;
   const weights = nonEmpty.map((idx) => {

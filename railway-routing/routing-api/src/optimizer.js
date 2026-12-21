@@ -17,6 +17,32 @@ export class AccountingError extends Error {
 }
 
 /**
+ * Afstandstabel voor één zone: eerst de verschillende vertrekpunten, dan de stops.
+ * De afstand tussen een vertrekpunt en een stop wordt 0 gezet, zodat max_distance alleen de km van de eerste
+ * tot de laatste stop telt. De rijtijden blijven echt: het werkvenster rekent de rit van en naar het vertrekpunt mee.
+ */
+export async function firstToLastMatrix(osrm, vehicles, stops, signal) {
+  const key = (p) => `${p.lat},${p.lng}`;
+  const starts = [];
+  const startIndex = vehicles.map((v) => {
+    let i = starts.findIndex((p) => key(p) === key(v.start));
+    if (i < 0) {
+      starts.push(v.start);
+      i = starts.length - 1;
+    }
+    return i;
+  });
+  const { durations, distances } = await osrm.table([...starts, ...stops], { signal });
+  for (let i = 0; i < starts.length; i++) {
+    for (let j = 0; j < distances.length; j++) {
+      distances[i][j] = 0;
+      distances[j][i] = 0;
+    }
+  }
+  return { durations, distances, startIndex, stopOffset: starts.length };
+}
+
+/**
  * Voer een volledige optimalisatie uit.
  * Fasen: clustering, optimalisatie per cluster met VROOM, echte afstanden per route met OSRM.
  */
@@ -40,13 +66,14 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     });
     const cStops = cluster.stopIdx.map((i) => stops[i]);
     const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
+    const matrix = options.maxFirstToLastKm ? await firstToLastMatrix(osrm, cVehicles, cStops, signal) : undefined;
     let solution;
     try {
-      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal });
+      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, matrix });
     } catch (err) {
       if (err.code === "cancelled" || !(err instanceof UpstreamError) || !err.retryable) throw err;
       log?.warn("zone opnieuw met lager zoekniveau", { zone: n + 1, reason: err.code });
-      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, explorationLevel: 0 });
+      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, explorationLevel: 0, matrix });
     }
     for (const r of solution.routes) {
       routes.push({
