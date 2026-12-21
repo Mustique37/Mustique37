@@ -1,0 +1,15 @@
+{
+  "name": "railway-routing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Railway-configuratie voor routing-api, VROOM en OSRM",
+  "type": "module",
+  "scripts": {
+    "plan": "railway config plan",
+    "apply": "railway config apply",
+    "test": "npm --prefix routing-api test"
+  },
+  "devDependencies": {
+    "railway": "^3.26.0"
+  }
+}

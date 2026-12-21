@@ -1,0 +1,146 @@
+import { planClusters } from "./cluster.js";
+import { UpstreamError } from "./http.js";
+
+const fmtClock = (s) => {
+  if (s === null || s === undefined || !Number.isFinite(s)) return null;
+  const total = Math.round(s / 60);
+  const h = Math.floor(total / 60) % 24;
+  const m = total % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+
+export class AccountingError extends Error {
+  constructor(message) {
+    super(message);
+    this.code = "accounting_error";
+  }
+}
+
+/**
+ * Voer een volledige optimalisatie uit.
+ * Fasen: clustering, optimalisatie per cluster met VROOM, echte afstanden per route met OSRM.
+ */
+export async function runOptimization(request, { vroom, osrm, config, signal, onProgress = () => {}, log }) {
+  const started = Date.now();
+  const { stops, vehicles, depot, end, options } = request;
+
+  onProgress({ phase: "clustering", percent: 2, message: "Geografische zones berekenen" });
+  const clusters = planClusters(request, { averageSpeedKmh: config.averageSpeedKmh });
+  log?.info("clusters gepland", { clusters: clusters.length, stops: stops.length, vehicles: vehicles.length });
+
+  const routes = [];
+  const unassigned = [];
+  for (const [n, cluster] of clusters.entries()) {
+    onProgress({
+      phase: "optimalisatie",
+      percent: 5 + Math.round((80 * n) / clusters.length),
+      done: n,
+      total: clusters.length,
+      message: `Zone ${n + 1} van ${clusters.length} optimaliseren`,
+    });
+    const cStops = cluster.stopIdx.map((i) => stops[i]);
+    const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
+    let solution;
+    try {
+      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal });
+    } catch (err) {
+      if (err.code === "cancelled" || !(err instanceof UpstreamError) || !err.retryable) throw err;
+      log?.warn("zone opnieuw met lager zoekniveau", { zone: n + 1, reason: err.code });
+      solution = await vroom.solve({ stops: cStops, vehicles: cVehicles, depot, end, options, signal, explorationLevel: 0 });
+    }
+    for (const r of solution.routes) {
+      routes.push({
+        vehicle: cVehicles[r.vehicleIdx],
+        stopIdx: r.stopIdx.map((i) => cluster.stopIdx[i]),
+        arrivals: r.arrivals,
+        startS: r.startS,
+        endS: r.endS,
+      });
+    }
+    for (const i of solution.unassignedIdx) {
+      unassigned.push({ id: stops[cluster.stopIdx[i]].id, reason: "Niet inplanbaar binnen de grenzen van tijd, capaciteit of aantal stops" });
+    }
+  }
+
+  // Controle: iedere stop exact één keer ingepland of als niet ingepland gemeld.
+  const seen = new Map();
+  for (const r of routes) for (const i of r.stopIdx) seen.set(stops[i].id, (seen.get(stops[i].id) ?? 0) + 1);
+  for (const u of unassigned) seen.set(u.id, (seen.get(u.id) ?? 0) + 1);
+  const missing = stops.filter((s) => !seen.has(s.id)).length;
+  const doubles = [...seen.values()].filter((c) => c > 1).length;
+  if (missing || doubles) {
+    throw new AccountingError(`Controle mislukt: ${missing} stops ontbreken en ${doubles} stops staan dubbel`);
+  }
+
+  // Echte wegafstanden per route, inclusief eerste tot laatste stop.
+  const resultRoutes = [];
+  for (const [n, r] of routes.entries()) {
+    onProgress({
+      phase: "afstanden",
+      percent: 85 + Math.round((14 * n) / Math.max(1, routes.length)),
+      done: n,
+      total: routes.length,
+      message: `Afstanden route ${n + 1} van ${routes.length}`,
+    });
+    const routeStops = r.stopIdx.map((i) => stops[i]);
+    const points = [r.vehicle.start, ...routeStops];
+    if (end === "depot") points.push(depot);
+    const road = await osrm.route(points, { includeGeometry: options.includeGeometry, signal });
+    const legs = road.legs;
+    const m = routeStops.length;
+    let cumulative = 0;
+    const stopsOut = routeStops.map((s, j) => {
+      cumulative += legs[j]?.distanceM ?? 0;
+      return {
+        id: s.id,
+        parcels: s.parcels,
+        arrivalS: r.arrivals[j] ?? null,
+        eta: fmtClock(r.arrivals[j]),
+        legDistanceM: Math.round(legs[j]?.distanceM ?? 0),
+        cumulativeDistanceM: Math.round(cumulative),
+      };
+    });
+    const depotToFirstM = legs[0]?.distanceM ?? 0;
+    const firstToLastM = legs.slice(1, m).reduce((s, l) => s + l.distanceM, 0);
+    const firstToLastS = legs.slice(1, m).reduce((s, l) => s + l.durationS, 0);
+    const lastToEndM = end === "depot" ? legs[m]?.distanceM ?? 0 : 0;
+    const serviceS = routeStops.reduce((s, x) => s + x.serviceS, 0);
+    resultRoutes.push({
+      vehicleId: r.vehicle.id,
+      stopCount: m,
+      parcelCount: routeStops.reduce((s, x) => s + x.parcels, 0),
+      distanceM: Math.round(road.distanceM),
+      drivingS: Math.round(road.durationS),
+      serviceS,
+      durationS: r.endS !== null && r.startS !== null ? r.endS - r.startS : Math.round(road.durationS + serviceS),
+      startTime: fmtClock(r.startS),
+      endTime: fmtClock(r.endS),
+      depotToFirstM: Math.round(depotToFirstM),
+      firstToLastM: Math.round(firstToLastM),
+      firstToLastS: Math.round(firstToLastS),
+      lastToEndM: Math.round(lastToEndM),
+      stops: stopsOut,
+      geometry: road.geometry,
+    });
+  }
+
+  resultRoutes.sort((a, b) => a.vehicleId.localeCompare(b.vehicleId, "nl", { numeric: true }));
+  const summary = {
+    engine: "vroom",
+    stops: stops.length,
+    assigned: stops.length - unassigned.length,
+    unassigned: unassigned.length,
+    parcels: stops.reduce((s, x) => s + x.parcels, 0),
+    vehiclesAvailable: vehicles.length,
+    vehiclesUsed: resultRoutes.length,
+    clusters: clusters.length,
+    distanceM: resultRoutes.reduce((s, r) => s + r.distanceM, 0),
+    firstToLastM: resultRoutes.reduce((s, r) => s + r.firstToLastM, 0),
+    drivingS: resultRoutes.reduce((s, r) => s + r.drivingS, 0),
+    serviceS: resultRoutes.reduce((s, r) => s + r.serviceS, 0),
+    latestEndTime: resultRoutes.map((r) => r.endTime).filter(Boolean).sort().at(-1) ?? null,
+    computeMs: Date.now() - started,
+  };
+  onProgress({ phase: "klaar", percent: 100, message: "Planning klaar" });
+  return { summary, routes: resultRoutes, unassigned };
+}

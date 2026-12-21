@@ -1,0 +1,174 @@
+// Controle en normalisatie van een optimalisatieopdracht.
+// Gooit een ValidationError met een begrijpelijke Nederlandse melding.
+
+export class ValidationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ValidationError";
+    this.code = "invalid_request";
+  }
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function toSeconds(hhmm, field) {
+  if (typeof hhmm !== "string" || !TIME_RE.test(hhmm)) {
+    throw new ValidationError(`${field} moet de vorm UU:MM hebben`);
+  }
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 3600 + m * 60;
+}
+
+function checkPoint(point, field, bounds) {
+  if (!point || typeof point !== "object") throw new ValidationError(`${field} ontbreekt`);
+  const lat = Number(point.lat);
+  const lng = Number(point.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    throw new ValidationError(`${field} heeft geen geldige coördinaten`);
+  }
+  if (lng < bounds.minLng || lng > bounds.maxLng || lat < bounds.minLat || lat > bounds.maxLat) {
+    throw new ValidationError(`${field} ligt buiten het toegelaten gebied`);
+  }
+  return { lat, lng };
+}
+
+function intInRange(value, field, min, max, fallback) {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new ValidationError(`${field} moet een geheel getal tussen ${min} en ${max} zijn`);
+  }
+  return n;
+}
+
+export function normalizeOptimizeRequest(body, config) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new ValidationError("De opdracht moet een JSON-object zijn");
+  }
+  const { bounds } = config;
+  const depot = checkPoint(body.depot, "depot", bounds);
+
+  const end = body.end ?? "depot";
+  if (end !== "depot" && end !== "last_stop") {
+    throw new ValidationError('end moet "depot" of "last_stop" zijn');
+  }
+
+  const options = body.options && typeof body.options === "object" ? body.options : {};
+  const mode = options.mode ?? "all_vehicles";
+  if (mode !== "all_vehicles" && mode !== "max_vehicles") {
+    throw new ValidationError('options.mode moet "all_vehicles" of "max_vehicles" zijn');
+  }
+  const shiftStart = toSeconds(options.shiftStart ?? "08:00", "options.shiftStart");
+  const shiftEnd = toSeconds(options.shiftEnd ?? "21:00", "options.shiftEnd");
+  if (shiftEnd <= shiftStart) throw new ValidationError("options.shiftEnd moet na options.shiftStart liggen");
+  // Maximale effectieve rijtijd per wagen. De totale routeduur wordt begrensd door shiftStart en shiftEnd.
+  const maxDrivingTimeS = intInRange(options.maxDrivingTimeS, "options.maxDrivingTimeS", 600, 86_400, null);
+  // Maximale afstand per wagen in km over de wegen van OSRM, bijvoorbeeld 500.
+  const maxDistanceKm = intInRange(options.maxDistanceKm, "options.maxDistanceKm", 1, 2000, null);
+  const explorationLevel = intInRange(options.explorationLevel, "options.explorationLevel", 0, 5, config.defaultExploration);
+  const timeLimitS = intInRange(options.timeLimitS, "options.timeLimitS", 1, 3600, null);
+  const clusterMaxStops = intInRange(options.clusterMaxStops, "options.clusterMaxStops", 50, 5000, config.clusterMaxStops);
+  const defaultServiceS = intInRange(options.defaultServiceS, "options.defaultServiceS", 0, 7200, config.defaultServiceS);
+  const extraParcelS = intInRange(options.extraParcelS, "options.extraParcelS", 0, 3600, 20);
+  const balanceTolerance = options.balanceTolerance === undefined ? 0.1 : Number(options.balanceTolerance);
+  if (!Number.isFinite(balanceTolerance) || balanceTolerance < 0 || balanceTolerance > 2) {
+    throw new ValidationError("options.balanceTolerance moet tussen 0 en 2 liggen");
+  }
+  const vehicleCapacity = intInRange(options.vehicleCapacity, "options.vehicleCapacity", 1, 100_000, null);
+  const includeGeometry = options.includeGeometry === true;
+
+  // Voertuigen: een aantal, of een lijst met eigen instellingen.
+  let vehicles;
+  if (Array.isArray(body.vehicles)) {
+    if (body.vehicles.length < 1 || body.vehicles.length > config.maxVehicles) {
+      throw new ValidationError(`Er moeten tussen 1 en ${config.maxVehicles} voertuigen zijn`);
+    }
+    const seen = new Set();
+    vehicles = body.vehicles.map((v, i) => {
+      const id = String(v?.id ?? `route-${String(i + 1).padStart(2, "0")}`).slice(0, 100);
+      if (seen.has(id)) throw new ValidationError(`Voertuig-id ${id} komt dubbel voor`);
+      seen.add(id);
+      return {
+        id,
+        start: v?.start ? checkPoint(v.start, `vehicles[${i}].start`, bounds) : depot,
+        shiftStart: v?.shiftStart ? toSeconds(v.shiftStart, `vehicles[${i}].shiftStart`) : shiftStart,
+        shiftEnd: v?.shiftEnd ? toSeconds(v.shiftEnd, `vehicles[${i}].shiftEnd`) : shiftEnd,
+        capacity: intInRange(v?.capacity, `vehicles[${i}].capacity`, 1, 100_000, vehicleCapacity),
+      };
+    });
+  } else {
+    const count = intInRange(body.vehicles?.count, "vehicles.count", 1, config.maxVehicles, null);
+    if (count === null) throw new ValidationError("vehicles.count of een lijst vehicles is verplicht");
+    vehicles = Array.from({ length: count }, (_, i) => ({
+      id: `route-${String(i + 1).padStart(2, "0")}`,
+      start: depot,
+      shiftStart,
+      shiftEnd,
+      capacity: vehicleCapacity,
+    }));
+  }
+
+  // Stops.
+  if (!Array.isArray(body.stops) || body.stops.length < 1) {
+    throw new ValidationError("stops moet minstens één stop bevatten");
+  }
+  if (body.stops.length > config.maxStops) {
+    throw new ValidationError(`Maximaal ${config.maxStops} stops per opdracht`);
+  }
+  const ids = new Set();
+  const stops = body.stops.map((s, i) => {
+    const id = s?.id;
+    if (typeof id !== "string" || id.length < 1 || id.length > 100) {
+      throw new ValidationError(`stops[${i}].id moet een tekst van 1 tot 100 tekens zijn`);
+    }
+    if (ids.has(id)) throw new ValidationError(`Stop-id op positie ${i} komt dubbel voor`);
+    ids.add(id);
+    const point = checkPoint(s, `stops[${i}]`, bounds);
+    const parcels = intInRange(s.parcels, `stops[${i}].parcels`, 1, 10_000, 1);
+    const serviceS = intInRange(
+      s.serviceS,
+      `stops[${i}].serviceS`,
+      0,
+      7200,
+      defaultServiceS + Math.max(0, parcels - 1) * extraParcelS,
+    );
+    let timeWindow = null;
+    if (s.timeWindow) {
+      const start = toSeconds(s.timeWindow.start, `stops[${i}].timeWindow.start`);
+      const endS = toSeconds(s.timeWindow.end, `stops[${i}].timeWindow.end`);
+      if (endS <= start) throw new ValidationError(`stops[${i}].timeWindow is ongeldig`);
+      timeWindow = [start, endS];
+    }
+    return { id, lat: point.lat, lng: point.lng, parcels, serviceS, timeWindow };
+  });
+
+  return {
+    depot,
+    end,
+    vehicles,
+    stops,
+    options: {
+      mode,
+      shiftStart,
+      shiftEnd,
+      maxDrivingTimeS,
+      maxDistanceKm,
+      explorationLevel,
+      timeLimitS,
+      clusterMaxStops,
+      balanceTolerance,
+      includeGeometry,
+    },
+  };
+}
+
+export function normalizeRouteRequest(body, config) {
+  if (!body || typeof body !== "object" || !Array.isArray(body.points)) {
+    throw new ValidationError("points moet een lijst met punten zijn");
+  }
+  if (body.points.length < 2 || body.points.length > config.osrmMaxRoutePoints) {
+    throw new ValidationError(`Een route heeft 2 tot ${config.osrmMaxRoutePoints} punten`);
+  }
+  const points = body.points.map((p, i) => checkPoint(p, `points[${i}]`, config.bounds));
+  return { points, includeGeometry: body.includeGeometry === true };
+}
