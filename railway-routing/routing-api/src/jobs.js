@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { progressNow } from "./progress.js";
 
 // Asynchrone opdrachten met wachtrij, voortgang, annulering, opslag op schijf
 // en bescherming tegen dubbele berekeningen.
@@ -54,6 +55,8 @@ export class JobManager {
             job.error = { code: "interrupted", message: "De dienst werd herstart tijdens de berekening. Dien de opdracht opnieuw in." };
             job.finishedAt = new Date().toISOString();
             job.request = null;
+            // De klok van de voortgang hoorde bij de vorige start.
+            delete job.progress?.clock;
             this.persistent = true;
             await this.#write(job);
           }
@@ -187,6 +190,8 @@ export class JobManager {
   #finish(job, status, result, error) {
     job.status = status;
     job.finishedAt = new Date().toISOString();
+    // Vanaf nu loopt er niets meer: bewaar de stand van dit moment.
+    job.progress = progressNow(job.progress);
     job.result = result;
     job.error = error;
     job.request = null;
@@ -249,7 +254,7 @@ export function publicJob(job, position = null) {
     finishedAt: job.finishedAt,
     queuePosition: position,
     counts: job.counts,
-    progress: job.progress,
+    progress: progressNow(job.progress),
     result: job.status === "done" ? job.result : null,
     error: job.error,
   };

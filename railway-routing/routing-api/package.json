@@ -1,6 +1,6 @@
 {
   "name": "routing-api",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Beveiligde API tussen Lovable en VROOM/OSRM op Railway",
   "private": true,
   "type": "module",

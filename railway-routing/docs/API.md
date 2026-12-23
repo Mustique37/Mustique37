@@ -14,7 +14,7 @@ De routing-api is de enige publieke dienst. Ze praat via het private Railway-net
 
 | Methode | Pad | Sleutel | Doel |
 |---|---|---|---|
-| GET | `/health` | nee | Leeft de dienst? Altijd `{"status":"ok"}`, zonder details |
+| GET | `/health` | nee | Leeft de dienst? Altijd `{"status":"ok","version":"1.1.0"}`, zonder andere details |
 | GET | `/v1/status` | ja | Status van de API, VROOM en OSRM, met de limieten |
 | POST | `/v1/optimize` | ja | Nieuwe optimalisatie starten, asynchroon |
 | GET | `/v1/jobs/{jobId}` | ja | Voortgang en resultaat van een opdracht |
@@ -25,11 +25,12 @@ De routing-api is de enige publieke dienst. Ze praat via het private Railway-net
 
 ```json
 {
-  "api": { "ok": true, "version": "1.0.0", "uptimeS": 3600,
+  "api": { "ok": true, "version": "1.1.0", "uptimeS": 3600,
            "jobs": { "queued": 0, "running": 1, "stored": 4, "persistent": true } },
   "vroom": { "ok": true, "latencyMs": 12, "error": null },
   "osrm": { "ok": true, "latencyMs": 8, "error": null, "dataVersion": "..." },
-  "limits": { "maxStops": 15000, "maxVehicles": 500, "clusterMaxStops": 800, "maxConcurrentJobs": 1 }
+  "limits": { "maxStops": 15000, "maxVehicles": 500, "clusterMaxStops": 800, "maxConcurrentJobs": 1 },
+  "search": { "enabled": true, "threads": 8, "maxStops": 3500 }
 }
 ```
 
@@ -80,24 +81,27 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `stops[].serviceS` | nee | Stoptijd in seconden. Standaard `defaultServiceS` plus `extraParcelS` per extra pakje |
 | `stops[].timeWindow` | nee | Tijdvenster `{ "start": "UU:MM", "end": "UU:MM" }` |
 | `stops[].group` | nee | Groep voor de strategie `groups`, bijvoorbeeld de provincie. Tekst van 1 tot 60 tekens, geen persoonsgegevens |
-| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens. Geef in die modus genoeg wagens om alles in te plannen: de API gebruikt er zo weinig mogelijk |
+| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk, zolang er niet minder stops dan wagens zijn. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens. Geef in die modus genoeg wagens om alles in te plannen: de API gebruikt er zo weinig mogelijk |
 | `options.shiftStart`, `shiftEnd` | nee | Werkvenster, standaard 08:00 tot 21:00 |
 | `options.maxDistanceKm` | nee | Maximum aantal km per wagen over de weg, bijvoorbeeld 500 |
 | `options.maxFirstToLastKm` | nee | Maximum aantal km van de eerste tot de laatste stop, bijvoorbeeld 193. De rit van en naar het vertrekpunt telt niet mee voor deze grens, maar de rijtijd ervan telt wel mee in het werkvenster. Met deze optie geldt `maxDistanceKm` niet |
 | `options.strategy` | nee | `global` (standaard): alle stops samen. `regions`: eerst één regio per wagen, daarna de beste rit per regio. `groups`: routes blijven binnen de `group` van de stops, bijvoorbeeld per provincie, met minstens één wagen per groep |
 | `options.maxDrivingTimeS` | nee | Maximale rijtijd per wagen in seconden, zonder stoptijd |
-| `options.balanceTolerance` | nee | Toegelaten afwijking in aantal stops per route bij `all_vehicles`. Standaard 0,1: hoogstens 10 procent boven het gemiddelde. `null` = geen balans. De balans is een voorkeur: blijven er stops over terwijl alleen de balans een maximum per rit oplegt, dan rekent de API opnieuw zonder dat maximum en houdt de oplossing met de meeste ingeplande stops. `summary.balanceRelaxed` telt de deelgebieden waar dat gebeurde. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
-| `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes |
-| `options.timeLimitS` | nee | Maximale rekentijd per deelgebied in seconden |
+| `options.balanceTolerance` | nee | Gewenste afwijking van de gemiddelde **werktijd** per route bij `all_vehicles`: rijden plus leveren, niet het aantal stops. Een rit met weinig stops ver weg kan even lang duren als een rit met veel stops dichtbij. Standaard 0,1: elke rit tussen 10 procent onder en 10 procent boven het gemiddelde. Meer speling geeft minder km. Een chauffeur krijgt liefst minstens een halve gemiddelde dag, ook bij meer dan 0,5. Kan een wagen minder aan, door een kortere werkdag of minder laadruimte dan de andere, dan verdelen de andere wagens de rest gelijk. `null` = geen bovengrens. De balans is een voorkeur: er blijft nooit een stop over door de balans. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
+| `options.balanceServiceS` | nee | Voor de verdeling telt elke stop minstens zoveel seconden, ook als `serviceS` korter of 0 is. Standaard 300. De aankomsttijden volgen altijd `serviceS` |
+| `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes. De eigen zoekmotor rekent dan bij 550 stops ongeveer 20 seconden (0 tot 2), 60 seconden (3 en 4) of 165 seconden (5), en nooit langer dan 5 minuten voor de hele opdracht |
+| `options.searchTimeS` | nee | Zelf gekozen rekentijd van de eigen zoekmotor voor de hele opdracht, 0 tot 600 seconden. `0` = alleen VROOM |
+| `options.timeLimitS` | nee | Maximale rekentijd van VROOM per deelgebied in seconden |
 | `options.clusterMaxStops` | nee | Maximum aantal stops per geografisch deelgebied, standaard 800 |
 | `options.maxStopsPerRoute` | nee | Harde grens op het aantal stops per route. Stops die nergens meer passen, komen in `unassigned` |
 | `options.vehicleCapacity` | nee | Maximum aantal pakjes per wagen |
 | `options.includeGeometry` | nee | `true` geeft per route de weglijn mee als lijst `[lng, lat]` |
 | `options.costMode` | nee | `time` (standaard): zo weinig mogelijk uren. `distance`: zo weinig mogelijk km, dus zo weinig mogelijk brandstof. Met `mode: "max_vehicles"` telt eerst het aantal wagens, daarna de km of de uren |
-| `options.countDepotKm` | nee | `false`: de km van het vertrekpunt naar de eerste stop en van de laatste stop terug tellen niet mee voor de kost en voor `maxDistanceKm`. De rijtijd ervan telt wel mee in het werkvenster. Standaard `true` |
-| `options.earlyStart` | nee | Vroege start voor verre ritten, hoogstens 4 regels, bijvoorbeeld `[{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }]`. Een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken. Andere ritten vertrekken op `shiftStart`. Elk uur moet voor `shiftStart` liggen |
+| `options.countDepotKm` | nee | `false`: de km van het vertrekpunt naar de eerste stop en van de laatste stop terug tellen niet mee voor `maxDistanceKm` en niet in `countedDistanceM`. Hoe zwaar ze wegen in de volgorde regelt `depotKmWeight`. De rijtijd ervan telt wel mee in het werkvenster. Standaard `true` |
+| `options.depotKmWeight` | nee | Alleen bij `costMode: "distance"` met `countDepotKm: false`: hoe zwaar de km van het depot naar de eerste stop (en terug) wegen bij het kiezen van de volgorde en de verdeling. Standaard `1`: volledig, zoals de brandstof die ze kosten, zodat een rit dicht bij het depot begint. `0` = niet meewegen (dan is elke eerste stop even goed). De km-grenzen en `countedDistanceM` tellen ze nooit mee. |
+| `options.earlyStart` | nee | Vroege start voor verre ritten, hoogstens 4 regels, bijvoorbeeld `[{ "start": "05:00", "minDriveMinutes": 120 }, { "start": "06:00", "minDriveMinutes": 60 }]`. Een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken. Andere ritten vertrekken op `shiftStart`. Elk uur moet voor `shiftStart` liggen. Werkt alleen als alle wagens op hetzelfde uur en vanaf hetzelfde punt vertrekken |
 | `options.firstDeliveryAt` | nee | Geen levering voor dit uur, `UU:MM`. Standaard `shiftStart` zodra `earlyStart` gebruikt wordt |
-| `options.maxRouteDurationS` | nee | Hoogstens zoveel seconden per rit, gemeten vanaf het echte vertrek, bijvoorbeeld 43200 voor 12 uur. Met `earlyStart` rekent de API in twee stappen: eerst een snelle berekening om te zien welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn vertrekuur. Een rit die om 05:00 vertrekt, is dan uiterlijk om 17:00 klaar |
+| `options.maxRouteDurationS` | nee | Hoogstens zoveel seconden per rit, gemeten vanaf het echte vertrek, bijvoorbeeld 43200 voor 12 uur. Een rit die om 05:00 vertrekt, is dan uiterlijk om 17:00 klaar |
 
 Voorbeeld voor zo weinig mogelijk brandstof, zonder terugrit en met vroege start voor verre ritten:
 
@@ -115,6 +119,19 @@ Voorbeeld voor zo weinig mogelijk brandstof, zonder terugrit en met vroege start
 ```
 
 Met `clusterMaxStops` tot 5000 rekent de API alle stops in één geheel, wat de kortste routes geeft. Reken met ongeveer 3 tot 15 minuten voor 2.000 stops, afhankelijk van `explorationLevel` en `timeLimitS`.
+
+### Hoe de routes berekend worden
+
+1. OSRM geeft de rijtijd en de wegafstand tussen alle punten.
+2. VROOM maakt in enkele seconden een eerste oplossing. Antwoordt VROOM niet, dan begint de eigen zoekmotor van nul.
+3. De eigen zoekmotor verbetert die: hij haalt telkens een tiental stops uit naburige ritten en zet ze terug op de beste plaats, met meerdere rekenkernen tegelijk. Hij werkt in deze volgorde:
+   - **Iedereen mee.** Elke stop krijgt een rit binnen alle grenzen. Is de dag daarvoor te krap, dan zoekt hij de planning met de meeste stops. De rest staat in `unassigned`.
+   - **Minder ritten**, alleen bij `mode: "max_vehicles"`. Hij laat telkens een rit weg, zolang elke stop een plaats houdt.
+   - **Korter.** Zo weinig mogelijk km of uren, met een eerlijke verdeling van de werktijd. Daarna krijgt elke rit apart zijn kortste volgorde: een lichte rit rijdt nooit om, alleen om aan genoeg uren te komen.
+4. De API kijkt het resultaat na op de tabellen zelf: elke stop één keer, elke grens gehaald, elke aankomsttijd correct. Klopt er iets niet, dan rekent VROOM het volledig uit. Plande VROOM in stap 2 binnen de grenzen meer stops in, dan rekent VROOM ook volledig en telt de planning met de meeste stops.
+5. Geldt er een km-grens, dan meet de API elke rit na op de echte weg, ook als alleen VROOM rekende. Komt een rit er net boven, dan rekent hij verder met de juiste km. Helpt dat niet, dan gaan de laatste stops van die rit naar `unassigned`.
+
+De zoekmotor wordt overgeslagen bij minder dan 3 stops, bij stops met een eigen `timeWindow`, bij wagens met een verschillend vertrekuur of vertrekpunt samen met `firstDeliveryAt`, en bij deelgebieden groter dan `SEARCH_MAX_STOPS`. Dan werkt de API zoals voordien, met alleen VROOM: `balanceTolerance` begrenst dan het aantal stops per rit en `summary.balanceRelaxed` telt de deelgebieden waar die grens losgelaten werd om alle stops in te plannen.
 
 Optioneel: de header `Idempotency-Key: <tekst>`. Twee keer dezelfde sleutel geeft dezelfde opdracht terug. Zonder sleutel herkent de API een identieke opdracht aan de inhoud.
 
@@ -145,24 +162,35 @@ Vraag elke 2 tot 5 seconden op tot `status` gelijk is aan `done`, `failed` of `c
 | `status` | Betekenis |
 |---|---|
 | `queued` | Wacht op zijn beurt. `queuePosition` geeft de plaats |
-| `running` | Wordt berekend. `progress.phase` is `clustering`, `optimalisatie`, `afstanden` of `klaar`; `progress.percent` loopt van 0 tot 100 |
+| `running` | Wordt berekend. `progress` zegt hoever, zie hieronder |
 | `done` | Klaar, `result` is ingevuld |
 | `failed` | Mislukt, `error.code` en `error.message` zeggen waarom |
 | `cancelled` | Geannuleerd |
 
-Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, geeft de API `404`: dien de opdracht dan opnieuw in. Bij een herstart tijdens de berekening wordt een opdracht `failed` met code `interrupted`.
+### Voortgang
+
+```json
+{ "phase": "optimalisatie", "message": "Ritten verbeteren, nu 4.500 km", "percent": 62, "remainingS": 97, "done": 0, "total": 1 }
+```
+
+- `percent` is het deel van de rekentijd dat voorbij is, van 0 tot 99 en 100 als de planning klaar is. De API berekent het bij elke aanvraag opnieuw, dus het loopt ook door tijdens een stap die zelf niets meldt. Het gaat nooit achteruit.
+- `remainingS` is het aantal seconden dat het naar verwachting nog duurt. Het is een schatting: de zoektijd ligt vast, de tijd voor de afstanden en de eerste ritten hangt af van het aantal stops en van de server.
+- `message` is een volledige tekst voor de gebruiker. `phase` is `clustering`, `optimalisatie`, `afstanden` of `klaar`.
+
+Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, geeft de API `404`: dien de opdracht dan opnieuw in. Stopt de dienst gewoon tijdens de berekening, zoals bij een nieuwe versie, dan staat de opdracht daarna op `cancelled`. Na een crash is dat `failed` met code `interrupted`. Ook dat blijft alleen bewaard met een volume.
 
 ### Resultaat
 
 ```json
 {
   "summary": {
-    "engine": "vroom",
+    "engine": "vroom+search", "searchMs": 300000, "searchIterations": 41000000,
+    "shortestRouteS": 25100, "longestRouteS": 29800,
     "stops": 2500, "assigned": 2500, "unassigned": 0, "parcels": 3740,
     "vehiclesAvailable": 20, "vehiclesUsed": 20, "clusters": 4,
     "distanceM": 2836000, "countedDistanceM": 2836000, "firstToLastM": 2219000,
-    "drivingS": 52000, "serviceS": 360000,
-    "earliestStartTime": "08:00", "latestEndTime": "19:02", "computeMs": 74300
+    "drivingS": 182000, "serviceS": 360000,
+    "earliestStartTime": "08:00", "latestEndTime": "16:17", "computeMs": 402000
   },
   "routes": [
     {
@@ -188,6 +216,7 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
 - `countedDistanceM` zijn de km die meetellen: gelijk aan `distanceM`, of aan `firstToLastM` met `countDepotKm: false`.
 - `startTime` is het vertrek in het depot, zo laat als mogelijk: wie op een tijdvenster moet wachten, wacht in het depot en niet bij de klant. `endTime` is het einde van de laatste levering, of de aankomst in het depot met `end: "depot"`.
 - `stops` staat in de volgorde waarin de chauffeur rijdt. `eta` is het geplande aankomstuur. `arrivalS` is hetzelfde uur in seconden vanaf middernacht.
+- `engine` is `vroom+search` als de eigen zoekmotor minstens één deelgebied verbeterde, anders `vroom`. `shortestRouteS` en `longestRouteS` zijn de kortste en de langste werkduur van alle routes.
 - Elke stop uit de opdracht staat precies één keer in een route of in `unassigned`. De API controleert dat voor ze antwoordt.
 
 ## DELETE /v1/jobs/{jobId}
@@ -223,10 +252,10 @@ Een opdracht met `status: "failed"` heeft dezelfde vorm in `error`. Mogelijke co
 
 | `error.code` | Betekenis |
 |---|---|
-| `optimization_failed` | VROOM kon een deelgebied niet oplossen |
+| `optimization_failed` | VROOM kon een deelgebied niet oplossen en de eigen zoekmotor kon het niet overnemen |
 | `upstream_timeout`, `upstream_unreachable`, `upstream_error` | VROOM of OSRM antwoordde niet op tijd of niet correct |
 | `accounting_error` | De eindcontrole vond een ontbrekende of dubbele stop. Het resultaat wordt dan niet vrijgegeven |
-| `interrupted` | De dienst werd herstart tijdens de berekening |
+| `interrupted` | De dienst viel uit tijdens de berekening |
 | `internal_error` | Onverwachte fout |
 
 Bij een 5xx, een time-out, een niet bereikbare API of een mislukte opdracht valt Lovable terug op de interne optimalisatie.

@@ -9,7 +9,7 @@ import { createOsrmClient } from "./osrm.js";
 import { normalizeOptimizeRequest, normalizeRouteRequest, ValidationError } from "./validate.js";
 import { createVroomClient } from "./vroom.js";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -66,18 +66,17 @@ export function createApp(config, { vroom, osrm, log } = {}) {
     ttlMs: config.jobTtlMs,
     dataDir: config.dataDir,
     log,
-    runner: (request, { signal, onProgress, jobId }) =>
-      runOptimization(request, {
+    runner: (request, { signal, onProgress, jobId }) => {
+      const tagged = (level) => (m, f) => log[level](m, { ...f, job: jobId });
+      return runOptimization(request, {
         vroom,
         osrm,
         config,
         signal,
         onProgress,
-        log: {
-          info: (m, f) => log.info(m, { ...f, job: jobId }),
-          warn: (m, f) => log.warn(m, { ...f, job: jobId }),
-        },
-      }),
+        log: { info: tagged("info"), warn: tagged("warn"), error: tagged("error") },
+      });
+    },
   });
 
   async function handle(req, res) {
@@ -86,7 +85,7 @@ export function createApp(config, { vroom, osrm, log } = {}) {
 
     // Publieke gezondheidscontrole voor Railway: zonder details en zonder afhankelijkheden.
     if (req.method === "GET" && url.pathname === "/health") {
-      return send(res, 200, { status: "ok" });
+      return send(res, 200, { status: "ok", version: VERSION });
     }
 
     if (limiter.isBlocked(ip)) throw new HttpError(429, "too_many_attempts", "Te veel foutieve pogingen, probeer later opnieuw");
@@ -107,6 +106,7 @@ export function createApp(config, { vroom, osrm, log } = {}) {
           clusterMaxStops: config.clusterMaxStops,
           maxConcurrentJobs: config.maxConcurrentJobs,
         },
+        search: { enabled: config.searchEnabled, threads: config.searchThreads, maxStops: config.searchMaxStops },
       });
     }
 

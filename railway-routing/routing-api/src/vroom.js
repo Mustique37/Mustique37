@@ -1,4 +1,5 @@
 import { requestJson, UpstreamError } from "./http.js";
+import { MARGIN_M, MARGIN_S } from "./refine.js";
 
 // Client voor VROOM (vroom-express). Bouwt het probleem op met enkel coördinaten
 // en volgnummers: geen namen, adressen of telefoonnummers gaan naar VROOM.
@@ -18,8 +19,9 @@ export function createVroomClient(config) {
    * @param {object} p
    * @param {Array} p.stops    genormaliseerde stops van deze cluster
    * @param {Array} p.vehicles genormaliseerde voertuigen van deze cluster
+   * @param {number} [p.waitMs] zo lang wachten op een antwoord, hoogstens VROOM_TIMEOUT_MS
    */
-  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel, matrix }) {
+  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel, matrix, waitMs = Infinity }) {
     const useCapacity = vehicles.some((v) => v.capacity);
     const jobs = stops.map((s, i) => {
       const job = matrix
@@ -55,15 +57,21 @@ export function createVroomClient(config) {
       }
       if (useCapacity) vehicle.capacity = [v.capacity ?? 1_000_000];
       if (maxTasks) vehicle.max_tasks = maxTasks;
-      if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS;
-      if (matrix && options.maxFirstToLastKm) vehicle.max_distance = options.maxFirstToLastKm * 1000;
-      else if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
-      // Kost op km: 1 per meter, tijd kost niets. Anders kost 1 per seconde, de standaard van VROOM.
-      if (distanceCost) vehicle.costs = { per_hour: 0, per_km: 1000 };
+      if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS - MARGIN_S;
+      const km = (matrix && options.maxFirstToLastKm) || options.maxDistanceKm;
+      if (km) vehicle.max_distance = km * 1000 - MARGIN_M;
+      // Kost op km: de eigen kostentabel in meters telt dan als kost. per_hour en per_km mogen er niet bij (VROOM
+      // weigert per_hour en negeert per_km). Zonder eigen tabel: 1 per meter. Anders 1 per seconde, de standaard.
+      if (distanceCost && !matrix?.costs) vehicle.costs = { per_hour: 0, per_km: 1000 };
       // In de modus "zo weinig mogelijk wagens" kost elke gebruikte wagen extra: 10 uur of 10.000 km.
       if (options.mode === "max_vehicles") vehicle.costs = { ...vehicle.costs, fixed: distanceCost ? 10_000_000 : 36_000 };
       return vehicle;
     });
+
+    // VROOM weigert een opdracht zodra het aantal ritten en stops maal het duurste traject boven 2^32 komt. Een onbereikbaar
+    // adres mag de rest niet tegenhouden: begrens dat traject, het past dan nog altijd in geen enkel werkvenster.
+    const cap = Math.floor(4_000_000_000 / (jobs.length + 2 * vehicles.length + 2));
+    const capped = (m) => m.map((row) => (row.some((v) => v > cap) ? row.map((v) => Math.min(v, cap)) : row));
 
     const vroomOptions = { g: false, x: explorationLevel ?? options.explorationLevel, t: config.vroomThreads };
     if (options.timeLimitS) vroomOptions.l = options.timeLimitS;
@@ -77,10 +85,23 @@ export function createVroomClient(config) {
           jobs,
           vehicles: vroomVehicles,
           options: vroomOptions,
-          ...(matrix ? { matrices: { car: { durations: matrix.durations, distances: matrix.distances } } } : {}),
+          ...(matrix
+            ? {
+                matrices: {
+                  car: {
+                    durations: capped(matrix.durations),
+                    // Afstanden zijn alleen nodig voor max_distance; weglaten houdt de aanvraag klein.
+                    ...(vroomVehicles.some((v) => v.max_distance) ? { distances: matrix.distances } : {}),
+                    ...(matrix.costs ? { costs: capped(matrix.costs) } : {}),
+                  },
+                },
+              }
+            : {}),
         },
-        timeoutMs: config.vroomTimeoutMs,
+        timeoutMs: Math.min(config.vroomTimeoutMs, waitMs),
         retries: 1,
+        // Na een time-out kan VROOM nog aan de eerste aanvraag rekenen: dan niet dezelfde berekening ernaast starten.
+        retryTimeout: false,
         signal,
       },
     );
