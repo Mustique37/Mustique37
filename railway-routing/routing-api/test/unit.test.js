@@ -516,6 +516,8 @@ test("kost op km, depot-km tellen niet, vroege start voor verre ritten, vertrek 
     [at(7, 20), at(21, 0)], [at(7, 40), at(21, 0)], [at(8, 20), at(21, 0)], [at(7, 0), at(21, 0)],
   ]);
   assert.equal(req.stops[0].timeWindow, null, "de oorspronkelijke stops blijven ongewijzigd");
+  const late = await applyStartRules({ ...req, options: { ...req.options, firstDeliveryS: at(22, 0) } }, fakeOsrm);
+  assert.ok(late.every((s) => s.timeWindow[0] > at(21, 0)), "te laat voor elke wagen: nooit vroeger leveren dan het mag");
 
   let captured;
   const srv = http.createServer((rq, rs) => {

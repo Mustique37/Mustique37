@@ -104,7 +104,8 @@ export async function applyStartRules(request, osrm, signal) {
     const e = earliestServiceS(fromDepot ? fromDepot[i] : 0, options);
     const [a, b] = s.timeWindow ?? [0, latest];
     if (e <= a) return s;
-    return { ...s, timeWindow: [Math.min(e, b), b] };
+    // Mag de levering pas na het laatste uur, dan past de stop in geen enkele rit. Een venster na elke werkdag zegt dat aan VROOM.
+    return { ...s, timeWindow: e <= b ? [e, b] : [latest + 1, latest + 1] };
   });
 }
 
