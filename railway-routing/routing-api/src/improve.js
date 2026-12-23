@@ -202,6 +202,7 @@ export async function improve(problem, o = {}) {
   const trace = [];
   let done = 0;
   let round = 0;
+  let broken = false;
   const started = performance.now();
 
   const pool = Array.from({ length: teams * groups }, (_, i) => new Thread(problem, seed * 1009 + i * 17 + 1, params));
@@ -225,7 +226,12 @@ export async function improve(problem, o = {}) {
       const results = await Promise.all(
         jobs.map((j, id) => j.thread.run({ id, vehicles: j.part.vehicles, stops: j.part.stops, routes: j.part.routes, band, tA, tB, ms: slice, iterations: steps })),
       );
-      if (signal?.aborted || pool.every((t) => t.dead)) break;
+      if (signal?.aborted) break;
+      if (pool.every((t) => t.dead)) {
+        // Zonder rekendraden is er niet gezocht: geef het vertrekpunt dan niet door als resultaat.
+        broken = e < epochs / 2;
+        break;
+      }
       state.forEach((s, t) => {
         const mine = jobs.map((j, i) => ({ t: j.t, part: j.part, res: results[i] })).filter((x) => x.t === t && x.res);
         for (const x of mine) done += x.res.iterations;
@@ -272,6 +278,6 @@ export async function improve(problem, o = {}) {
     signal?.removeEventListener("abort", onAbort);
     await stopAll();
   }
-  if (signal?.aborted || !champion.routes) return null;
+  if (signal?.aborted || broken || !champion.routes) return null;
   return { routes: champion.routes, evaluation: evaluate(problem, champion.routes, band), band, iterations: done, epochs: round, trace, threads: teams * groups, groups };
 }

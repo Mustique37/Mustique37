@@ -121,6 +121,10 @@ test("rekendraden: beter dan het vertrekpunt, eerlijk verdeeld, en een deel van 
   const t0 = Date.now();
   assert.equal(await running, null);
   assert.ok(Date.now() - t0 < 5000, "annuleren stopt de draden meteen");
+
+  // Vallen alle draden uit, dan komt er geen resultaat, ook al was er een bruikbaar vertrekpunt.
+  const crash = await improve({ ...problem, nbr: null }, { warm, threads: 2, groups: 1, iterations: 1000, epochs: 8, balance });
+  assert.equal(crash, null);
 });
 
 test("band en groepen: gemiddelde werktijd met speling, elke wagen in precies één groep", async () => {
