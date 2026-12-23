@@ -1,5 +1,5 @@
-import { improve } from "./improve.js";
-import { buildProblem, evaluate } from "./search.js";
+import { improve, shortestOrders } from "./improve.js";
+import { buildProblem, evaluate, Search } from "./search.js";
 
 // Verbetert de oplossing van VROOM voor één zone met de eigen zoekmotor.
 // De balans telt hier op werktijd (rijden en leveren), niet op het aantal stops: een rit met weinig stops ver weg kan
@@ -152,70 +152,149 @@ export function solutionProblem(routes, unassignedIdx, { stops, vehicles, end, o
   return null;
 }
 
-/** Telkens één rit minder proberen, zolang alle stops erin blijven en er tijd is. */
-async function fewerRoutes(problem, warm, ms, common) {
+// Boete per seconde werktijd boven de gewenste band (weight) en eronder (low). Een seconde rijden kost 14 tot 25 m op gewone
+// wegen, of 1 bij kost op tijd: te veel werk weegt zwaarder dan dat, te weinig werk lichter. Een wagen die niet rijdt (empty)
+// kost meer dan eender welke rit: 1.000 km of 10 uur.
+const BALANCE_KM = { weight: 40, low: 12, empty: 1_000_000 };
+const BALANCE_TIME = { weight: 3, low: 0.7, empty: 36_000 };
+
+// Gewicht van een stop zonder rit, in keren de gemiddelde kost per stop. Groeit het, dan dringt een moeilijke stop zich na
+// een tijd binnen ten koste van makkelijke, die daarna elders een plaats vinden: zo raakt een krappe dag toch rond.
+const EVERY_STOP = { base: 6.5, grow: 0.5 };
+const MOST_STOPS = { base: 3.3 };
+
+/** Haal uit een vertrekpunt wat boven een grens zit: VROOM kent niet elke grens en rekent zonder onze marges. */
+function fitted(problem, routes) {
+  const s = new Search(problem);
+  s.load(routes);
+  return { routes: s.snapshot(), missing: s.nAbsent };
+}
+
+/** Aantal stops dat zelfs als enige stop, rechtstreeks vanuit het vertrekpunt, in geen enkele wagen past. */
+export function hopeless({ S, N, V, start, closed, time, dist, service, load, cap, maxStops, maxDist, maxDrive, maxWork, maxEnd, lead }) {
+  let count = 0;
+  for (let x = S; x < N; x++) {
+    let fits = false;
+    for (let r = 0; r < V && !fits; r++) {
+      const out = start[r] * N + x;
+      const back = x * N + start[r];
+      const drive = time[out] + (closed ? time[back] : 0);
+      const work = drive + service[x];
+      fits =
+        maxStops[r] >= 1 && drive <= maxDrive[r] && work <= maxWork[r] && (!lead || work + lead[x] <= maxEnd[r]) &&
+        (!dist || dist[out] + (closed ? dist[back] : 0) <= maxDist[r]) && (!load || load[x] <= cap[r]);
+    }
+    if (!fits) count++;
+  }
+  return count;
+}
+
+/** Hetzelfde probleem met als kost wat de ritten vol maakt: de tijd, of de km als die grens harder knelt. */
+export function scarceProblem(problem, routes) {
+  const { maxWork, maxDrive, maxEnd, maxDist, dist, distT, time, timeT, V } = problem;
+  const used = evaluate(problem, routes, null).routes.map((r, i) => ({ ...r, i })).filter((r) => r.stops);
+  const fullness = (f) => used.reduce((s, r) => s + f(r), 0);
+  const byTime = fullness((r) => Math.max(r.work / maxWork[r.i], r.drive / maxDrive[r.i], r.work / maxEnd[r.i]));
+  const byKm = dist ? fullness((r) => r.dist / maxDist[r.i]) : 0;
+  const table = byKm > byTime ? { cost: dist, costT: distT } : { cost: time, costT: timeT };
+  return { ...problem, ...table, fixed: new Float64Array(V), band: null };
+}
+
+/** Geef elke stop een rit. Lukt dat niet, omdat de dag te krap is, dan zoveel mogelijk stops. */
+async function placeAll(problem, start, target, ms, common) {
+  let best = start;
   const until = performance.now() + ms;
-  let best = warm;
+  for (const [absent, part] of [[EVERY_STOP, 0.4], [MOST_STOPS, 1]]) {
+    if (best.missing <= target || common.signal?.aborted) break;
+    const res = await improve(scarceProblem(problem, best.routes), {
+      ...common,
+      warm: best.routes,
+      ms: Math.max(300, (until - performance.now()) * part),
+      hot: 0.36,
+      absent,
+      stopWhen: (e) => e.missing <= target,
+    });
+    if (res && res.evaluation.missing < best.missing) best = { routes: res.routes, missing: res.evaluation.missing };
+  }
+  return best;
+}
+
+/** Telkens één rit minder proberen, zolang er niet meer stops zonder rit blijven en er tijd is. */
+async function fewerRoutes(problem, start, ms, common) {
+  const until = performance.now() + ms;
+  let best = start;
   for (;;) {
-    const e = evaluate(problem, best, null);
+    const e = evaluate(problem, best.routes, null);
     const used = e.routes.map((r, i) => i).filter((i) => e.routes[i].stops);
     const left = until - performance.now();
-    if (used.length < 2 || left < 300) return best;
+    if (used.length < 2 || left < 300 || common.signal?.aborted) return best;
     const lightest = used.reduce((a, b) => (e.routes[b].work < e.routes[a].work ? b : a));
-    const res = await improve(problem, {
+    const res = await improve(scarceProblem(problem, best.routes), {
       ...common,
-      warm: best.map((list, r) => (r === lightest ? [] : list)),
+      warm: best.routes.map((list, r) => (r === lightest ? [] : list)),
       vehicles: used.filter((r) => r !== lightest),
-      ms: Math.min(left, Math.max(ms / 4, 300)),
-      groups: 1,
+      ms: Math.min(left, Math.max(ms / 3, 300)),
       hot: 0.36,
-      stopWhen: (x) => x.missing <= e.missing,
+      absent: EVERY_STOP,
+      stopWhen: (x) => x.missing <= best.missing,
     });
-    if (!res || res.evaluation.missing > e.missing) return best;
-    best = res.routes;
+    if (!res || res.evaluation.missing > best.missing) return best;
+    best = { routes: res.routes, missing: res.evaluation.missing };
   }
 }
 
 /**
  * Verbeter de oplossing van één zone.
  * @param {object} p { stops, vehicles, end, options, matrix, warm: {routes, unassignedIdx}, ms, threads, signal, onProgress }
- * @returns {Promise<null|{routes:Array, unassignedIdx:number[], search:object}>} null als er geen bruikbare oplossing is
+ * @returns {Promise<null|{routes:Array, unassignedIdx:number[], beaten:boolean, search:object}>} null als er geen bruikbare
+ *   oplossing is; beaten als het vertrekpunt van VROOM meer stops inplande
  */
 export async function refineZone(p) {
   const { stops, vehicles, options, matrix, warm, ms, threads, signal, onProgress, log } = p;
   const started = performance.now();
   const S = matrix.stopOffset;
   const problem = zoneProblem(p);
-  let routes = vehicles.map(() => []);
-  for (const r of warm.routes) routes[r.vehicleIdx] = r.stopIdx.map((i) => i + S);
+  const theirs = vehicles.map(() => []);
+  for (const r of warm.routes) theirs[r.vehicleIdx] = r.stopIdx.map((i) => i + S);
   const few = options.mode === "max_vehicles";
   const small = Math.max(1, Math.min(threads, Math.ceil(stops.length / 12)));
-  const common = { threads: small, signal, seed: p.seed ?? 1 };
-  if (few) routes = await fewerRoutes(problem, routes, ms * 0.4, common);
+  // Elke draad zoekt op zijn eigen oplossing: op echte dagen gaf dat kortere ritten dan met meerdere draden aan één werken.
+  const common = { threads: small, groups: 1, signal, seed: p.seed ?? 1, log };
+  // Eerst elke stop een rit, dan zo nodig minder ritten, en pas daarna zo kort mogelijk.
+  const target = hopeless(problem);
+  let start = await placeAll(problem, fitted(problem, theirs), target, ms * 0.5, common);
+  // Is de dag al te krap met alle wagens, dan kan er zeker geen wagen weg.
+  if (few && start.missing <= target) start = await fewerRoutes(problem, start, ms * 0.35, common);
   if (signal?.aborted) return null;
+  const { routes } = start;
   const used = routes.map((_, r) => r).filter((r) => routes[r].length);
-  const everyone = !few || used.length === 0 || routes.reduce((s, l) => s + l.length, 0) < stops.length;
+  const everyone = !few || used.length === 0;
   const res = await improve(problem, {
     ...common,
-    groups: 1,
-    warm: routes,
+    warm: used.length ? routes : null,
     vehicles: everyone ? null : used,
     ms: Math.max(300, ms - (performance.now() - started)),
-    // De boete per seconde buiten de gewenste werktijd is ruim drie keer de kost van een seconde rijden.
-    balance: few ? null : { tolerance: options.balanceTolerance, weight: options.costMode === "distance" ? 40 : 3, useAll: true },
+    // Iedereen rijdt, tenzij er minder stops dan wagens zijn: een wagen per stop heeft geen zin.
+    balance: few ? null : { tolerance: options.balanceTolerance, ...(options.costMode === "distance" ? BALANCE_KM : BALANCE_TIME), useAll: stops.length >= vehicles.length },
     onProgress: onProgress && (({ done, total, routes: best }) => onProgress({ done, total, cost: evaluate(problem, best, null).cost })),
   });
   if (!res) return null;
-  const solution = { routes: scheduleRoutes(res.routes, p), unassignedIdx: [] };
+  // Wie welke stops krijgt, staat nu vast. Per rit telt alleen nog de kortste volgorde.
+  const final = few ? res.routes : await shortestOrders(problem, res.routes, common);
+  if (signal?.aborted) return null;
+  const solution = { routes: scheduleRoutes(final, p), unassignedIdx: [] };
   const placed = new Set(solution.routes.flatMap((r) => r.stopIdx));
   for (let i = 0; i < stops.length; i++) if (!placed.has(i)) solution.unassignedIdx.push(i);
   const wrong = solutionProblem(solution.routes, solution.unassignedIdx, p);
-  if (wrong || solution.unassignedIdx.length > warm.unassignedIdx.length) {
-    log?.warn("resultaat van de zoekmotor niet gebruikt", { reason: wrong ?? "meer stops zonder rit" });
+  if (wrong) {
+    log?.warn("resultaat van de zoekmotor niet gebruikt", { reason: wrong });
     return null;
   }
+  // Kreeg VROOM meer stops ingepland, dan telt dat alleen als zijn ritten zelf binnen alle grenzen blijven.
+  const beaten = solution.unassignedIdx.length > warm.unassignedIdx.length && !solutionProblem(scheduleRoutes(theirs, p), warm.unassignedIdx, p);
   return {
     ...solution,
-    search: { ms: Math.round(performance.now() - started), iterations: res.iterations, threads: res.threads, cost: res.evaluation.cost },
+    beaten,
+    search: { ms: Math.round(performance.now() - started), iterations: res.iterations, threads: res.threads },
   };
 }

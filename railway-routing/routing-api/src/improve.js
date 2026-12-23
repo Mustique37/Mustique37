@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { evaluate, makeRng } from "./search.js";
+import { evaluate, makeRng, SEARCH_DEFAULTS } from "./search.js";
 
 // Verdeelt de zoektocht over rekendraden en brengt de resultaten samen.
 //
@@ -9,18 +9,29 @@ import { evaluate, makeRng } from "./search.js";
 
 const WORKER = new URL("./search-worker.js", import.meta.url);
 
-/** Een rekendraad met één taak tegelijk. Een draad die uitvalt, geeft null terug en doet niet meer mee. */
+/** Een rekendraad met één taak tegelijk. Een draad die uitvalt of niet start, geeft null terug en doet niet meer mee. */
 class Thread {
   constructor(problem, seed, params) {
     this.dead = false;
+    this.error = null;
     this.pending = null;
-    this.worker = new Worker(WORKER, { workerData: { problem, seed, params } });
+    this.worker = null;
     const fail = () => {
       this.dead = true;
       this.pending?.(null);
       this.pending = null;
     };
-    this.worker.on("error", fail);
+    const broken = (err) => {
+      this.error = typeof err?.code === "string" ? err.code : err?.name ?? "onbekend";
+      fail();
+    };
+    try {
+      this.worker = new Worker(WORKER, { workerData: { problem, seed, params } });
+    } catch (err) {
+      broken(err);
+      return;
+    }
+    this.worker.on("error", broken);
     this.worker.on("exit", fail);
     this.worker.on("message", (m) => {
       const done = this.pending;
@@ -37,8 +48,8 @@ class Thread {
     });
   }
 
-  stop() {
-    return this.worker.terminate();
+  async stop() {
+    await this.worker?.terminate();
   }
 }
 
@@ -46,14 +57,14 @@ class Thread {
  * Gewenste werktijd per rit: het gemiddelde van deze oplossing, met een speling naar beneden en naar boven.
  * useAll: elke wagen moet rijden, dus het gemiddelde telt ook lege wagens mee (hoogstens zoveel als er stops zijn).
  */
-export function bandAround(problem, routes, { tolerance, weight, useAll }) {
+export function bandAround(problem, routes, { tolerance, weight, low = weight, empty, useAll }) {
   const e = evaluate(problem, routes, null);
   const used = useAll ? Math.min(problem.V, problem.N - problem.S) : e.routes.filter((r) => r.stops).length;
   const average = e.routes.reduce((s, r) => s + (r.stops ? r.balance : 0), 0) / Math.max(1, used);
-  // Zonder speling (null): iedereen rijdt minstens een halve gemiddelde dag, en er is geen bovengrens.
-  const lo = average * (tolerance === null ? 0.5 : 1 - tolerance);
+  // Hoe groot de speling ook is, een rit telt minstens een halve gemiddelde dag. Zonder speling (null) is er geen bovengrens.
+  const lo = average * (1 - Math.min(0.5, tolerance ?? 0.5));
   const hi = tolerance === null ? Infinity : average * (1 + tolerance);
-  return { lo: Math.max(0, lo), hi, weight, useAll };
+  return { lo, hi, weight, low, empty, useAll };
 }
 
 /** Hoe sterk ritten aan elkaar grenzen: het aantal buurparen tussen twee ritten. */
@@ -161,6 +172,41 @@ function costPerStop(problem, warm) {
 }
 
 /**
+ * Zet de stops van elke rit apart in de kortste volgorde, zonder te kijken naar de verdeling van het werk: wie welke stops
+ * krijgt, blijft gelijk. Zo rijdt een lichte rit nooit om, alleen om aan genoeg werktijd te komen.
+ */
+export async function shortestOrders(problem, routes, { threads = 4, seed = 1, signal } = {}) {
+  const out = [...routes];
+  const queue = routes.map((_, r) => r).filter((r) => routes[r].length > 1).sort((a, b) => routes[b].length - routes[a].length);
+  if (!queue.length || signal?.aborted) return out;
+  const scale = costPerStop(problem, routes);
+  const pool = Array.from({ length: Math.min(threads, queue.length) }, (_, i) => new Thread(problem, seed * 2003 + i, {}));
+  const stopAll = () => Promise.all(pool.map((t) => t.stop().catch(() => {})));
+  const onAbort = () => void stopAll();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    await Promise.all(
+      pool.map(async (thread) => {
+        for (let r = queue.shift(); r !== undefined; r = queue.shift()) {
+          const alone = routes.map((list, i) => (i === r ? list : []));
+          const res = await thread.run({
+            id: r, vehicles: [r], stops: routes[r], routes: alone, band: null,
+            tA: scale * 0.3, tB: scale * 0.003, ms: null, iterations: 400 + 100 * routes[r].length,
+          });
+          if (!res) return;
+          const list = res.best[r];
+          if (list.length === routes[r].length && evaluate(problem, res.best, null).cost < evaluate(problem, alone, null).cost) out[r] = list;
+        }
+      }),
+    );
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    await stopAll();
+  }
+  return out;
+}
+
+/**
  * Verbeter een oplossing met meerdere rekendraden.
  * @param {object} problem uit buildProblem
  * @param {object} o
@@ -169,12 +215,15 @@ function costPerStop(problem, warm) {
  * @param {number} [o.ms]           rekentijd; of o.iterations stappen per draad
  * @param {number} [o.threads]      aantal rekendraden
  * @param {number} [o.groups]       draden per ploeg
- * @param {object} [o.balance]      { tolerance, weight, useAll }: band rond de gemiddelde werktijd
+ * @param {object} [o.balance]      { tolerance, weight, low, empty, useAll }: band rond de gemiddelde werktijd
+ * @param {object} [o.absent]       { base, grow }: gewicht van een stop zonder rit, in keren de gemiddelde kost per stop;
+ *                                  grow is hoeveel het groeit per keer dat alle stops gemiddeld aan de beurt kwamen
  * @param {Function} [o.stopWhen]   stop zodra de beste oplossing hieraan voldoet
+ * @param {object} [o.log]          logger, voor rekendraden die uitvallen
  * @returns {Promise<null|{routes:number[][], evaluation:object, band:object, iterations:number, epochs:number, trace:number[]}>}
  */
 export async function improve(problem, o = {}) {
-  const { warm = null, ms = 60_000, iterations = null, threads = 4, seed = 1, params = {}, balance = null, stopWhen = null, signal, onProgress } = o;
+  const { warm = null, ms = 60_000, iterations = null, threads = 4, seed = 1, balance = null, absent = null, stopWhen = null, signal, onProgress, log } = o;
   if (signal?.aborted) return null;
   const vehicles = o.vehicles ?? Array.from({ length: problem.V }, (_, r) => r);
   const groups = Math.max(1, Math.min(o.groups ?? threads, threads, Math.floor(vehicles.length / 2) || 1));
@@ -197,6 +246,11 @@ export async function improve(problem, o = {}) {
     if (e.ok) champion = { routes: warm, total: e.total };
   }
   const scale = costPerStop(problem, warm);
+  const params = { ...o.params };
+  if (absent) {
+    params.base = absent.base * scale;
+    params.grow = ((absent.grow ?? 0) * scale * (params.meanRemoved ?? SEARCH_DEFAULTS.meanRemoved)) / Math.max(1, problem.N - problem.S);
+  }
   const t0 = Math.max(1e-3, (o.hot ?? 1) * scale);
   const t1 = Math.max(1e-4, (o.cold ?? 0.036) * scale);
   const trace = [];
@@ -278,6 +332,8 @@ export async function improve(problem, o = {}) {
     signal?.removeEventListener("abort", onAbort);
     await stopAll();
   }
+  const lost = pool.filter((t) => t.error);
+  if (lost.length && !signal?.aborted) log?.warn("rekendraden uitgevallen", { aantal: lost.length, van: pool.length, reason: lost[0].error });
   if (signal?.aborted || broken || !champion.routes) return null;
   return { routes: champion.routes, evaluation: evaluate(problem, champion.routes, band), band, iterations: done, epochs: round, trace, threads: teams * groups, groups };
 }

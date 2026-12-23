@@ -41,7 +41,7 @@ for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/health >/dev/null && bre
 echo "routing-api klaar"
 curl -sf -H "Authorization: Bearer $KEY" http://127.0.0.1:8080/v1/status
 echo
-# Scenario: stops:wagens of stops:wagens:balans (balans = toegestane afwijking in aantal stops per route).
+# Scenario: stops:wagens of stops:wagens:balans (balans = toegestane afwijking van de gemiddelde werktijd per route).
 for spec in ${SCENARIOS:-"300:4 2500:20"}; do
   IFS=: read -r n v b <<<"$spec"
   echo "== $n stops, $v wagens${b:+, balans $b}"

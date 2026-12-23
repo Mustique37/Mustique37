@@ -33,7 +33,7 @@ Antwoordt Railway niet of loopt er iets mis, dan gebruikt Lovable zijn eigen int
 
 ## Getest
 
-Lokaal met de echte images van VROOM en OSRM, op een kleine testkaart:
+Lokaal met de echte images van VROOM en OSRM, op een kleine testkaart. Deze tijden zijn van alleen VROOM; de eigen zoekmotor rekent daarna nog zolang als het gekozen niveau toelaat:
 
 | Opdracht | Rekentijd | Resultaat |
 |---|---|---|
@@ -264,7 +264,7 @@ Dient Lovable twee keer dezelfde opdracht in, dan krijgt het de lopende of klare
 
 Standaard bewaart de routing-api opdrachten op de schijf van de container. Na een nieuwe deploy zijn ze weg en geeft de API `404`: Lovable dient de opdracht dan opnieuw in.
 
-Wil je ze bewaren over een deploy heen, koppel dan een klein volume van 1 GB aan `routing-api` op `/data` en zet `RAILWAY_RUN_UID=0`. Een opdracht die tijdens een herstart liep, staat daarna op `failed` met code `interrupted`.
+Wil je ze bewaren over een deploy heen, koppel dan een klein volume van 1 GB aan `routing-api` op `/data` en zet `RAILWAY_RUN_UID=0`. Een opdracht die liep toen de dienst stopte, staat daarna op `cancelled`, of na een crash op `failed` met code `interrupted`.
 
 ## Kosten
 
@@ -290,7 +290,7 @@ Het Pro-plan kost 20 dollar per maand en dat bedrag geldt ook als verbruikstegoe
 | VROOM op rood, OSRM groen | Controleer `PORT=3000` bij `vroom` en `VROOM_PORT=3000` bij de routing-api |
 | `401` in Lovable | `ROUTING_API_KEY` verschilt tussen Railway en Lovable |
 | `429` | Te veel foutieve sleutels. Wacht een minuut |
-| `failed` met `optimization_failed` | VROOM kon een deelgebied niet oplossen. Lovable gebruikt de interne optimalisatie. Probeer met een ruimer werkvenster of meer chauffeurs |
+| `failed` met `optimization_failed` | VROOM kon een deelgebied niet oplossen en de eigen zoekmotor kon het niet overnemen, bijvoorbeeld bij stops met een eigen tijdvenster. Lovable gebruikt de interne optimalisatie. Probeer met een ruimer werkvenster of meer chauffeurs |
 | Healthcheck van `routing-api` mislukt | Controleer of `ROUTING_API_KEY` bestaat en minstens 32 tekens telt. Zonder sleutel start de dienst niet |
 
 ## Terugrollen

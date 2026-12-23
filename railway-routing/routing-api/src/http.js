@@ -28,15 +28,20 @@ const sleep = (ms, signal) =>
     );
   });
 
+// Zo lang mag het duren voor er verbinding is. Een adres dat niet antwoordt en ook niet weigert, houdt een opdracht anders
+// minuten op.
+const CONNECT_MS = 10_000;
+
 /**
  * Eén aanvraag. Bewust zonder fetch: die breekt af als het antwoord na 300 seconden nog niet begonnen is, terwijl een
- * grote berekening langer mag duren. Hier telt alleen de time-out van de aanroeper.
+ * grote berekening langer mag duren. Zodra er verbinding is, telt alleen de time-out van de aanroeper.
  */
-function send(url, { method, body, signal }) {
+function send(url, { method, body, signal, connectMs }) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
+    const secure = target.protocol === "https:";
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    const req = (target.protocol === "https:" ? https : http).request(
+    const req = (secure ? https : http).request(
       target,
       {
         method,
@@ -49,11 +54,15 @@ function send(url, { method, body, signal }) {
         const chunks = [];
         res.on("data", (chunk) => chunks.push(chunk));
         res.on("error", reject);
-        res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }));
+        res.on("end", () => resolve({ status: res.statusCode, content: Buffer.concat(chunks) }));
       },
     );
-    // Tijdens een lange berekening komt er niets over de lijn; zo blijft de verbinding toch open.
-    req.on("socket", (socket) => socket.setKeepAlive(true, 30_000));
+    req.on("socket", (socket) => {
+      // Tijdens een lange berekening komt er niets over de lijn; zo blijft de verbinding toch open.
+      socket.setKeepAlive(true, 30_000);
+      const late = setTimeout(() => req.destroy(Object.assign(new Error("geen verbinding"), { code: "ETIMEDOUT" })), connectMs);
+      for (const event of [secure ? "secureConnect" : "connect", "close"]) socket.once(event, () => clearTimeout(late));
+    });
     req.on("error", reject);
     req.end(payload ?? undefined);
   });
@@ -66,17 +75,17 @@ function send(url, { method, body, signal }) {
 export async function requestJson(
   service,
   url,
-  { method = "GET", body, timeoutMs = 30_000, retries = 2, retryTimeout = true, signal } = {},
+  { method = "GET", body, timeoutMs = 30_000, connectMs = CONNECT_MS, retries = 2, retryTimeout = true, signal } = {},
 ) {
   let attempt = 0;
   for (;;) {
     const timeout = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     try {
-      const { status, text } = await send(url, { method, body, signal: combined });
+      const { status, content } = await send(url, { method, body, signal: combined, connectMs });
       let data = null;
       try {
-        data = text ? JSON.parse(text) : null;
+        data = content.length ? JSON.parse(content.toString("utf8")) : null;
       } catch {
         data = null;
       }

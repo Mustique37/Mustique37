@@ -105,6 +105,36 @@ export async function applyStartRules(request, osrm, signal) {
 }
 
 /**
+ * De tabel en de route van OSRM kiezen heel soms een andere weg met dezelfde rijtijd. De km verschillen dan, tot ongeveer
+ * 2 km op één traject. Zet de echte km van de gekozen trajecten in de tabellen, en geef het aantal ritten dat daardoor boven
+ * de km-grens komt.
+ * @param {Array} routes { vehicleIdx, stopIdx } binnen de zone
+ * @param {Function} legsOf geeft de echte trajecten van een rit: van het vertrekpunt langs de stops, en terug bij een gesloten rit
+ */
+export async function correctDistances(routes, legsOf, matrix, { zeroDepot, depotWeight, limitM }) {
+  const { distances, costs, startIndex, stopOffset: S } = matrix;
+  let over = 0;
+  for (const r of routes) {
+    const legs = await legsOf(r);
+    const from = startIndex[r.vehicleIdx];
+    const nodes = [from, ...r.stopIdx.map((i) => i + S), from];
+    let counted = 0;
+    legs.forEach((leg, k) => {
+      const [a, b] = [nodes[k], nodes[k + 1]];
+      const depot = a < S || b < S;
+      const real = Math.ceil(leg.distanceM);
+      if (!(depot && zeroDepot)) {
+        counted += real;
+        distances[a][b] = real;
+      }
+      if (costs) costs[a][b] = depot ? Math.round(real * depotWeight) : real;
+    });
+    if (counted > limitM) over++;
+  }
+  return over;
+}
+
+/**
  * Voer een volledige optimalisatie uit.
  * Fasen: clustering, per cluster een snelle oplossing van VROOM die de eigen zoekmotor verbetert, en echte afstanden per
  * route met OSRM. Kan de zoekmotor een cluster niet aan, dan rekent VROOM het volledig uit.
@@ -130,6 +160,18 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   const useMatrix = zeroDepot || distanceCost;
   const depotWeight = distanceCost ? (options.countDepotKm === false ? options.depotKmWeight : 1) : null;
 
+  // De echte weg van een rit, één keer opgevraagd: voor de controle op de km-grens en voor het antwoord.
+  const roads = new Map();
+  const roadOf = async (vehicle, list) => {
+    const key = [vehicle.id, ...list.map((s) => s.id)].join("|");
+    if (!roads.has(key)) {
+      const points = [vehicle.start, ...list, ...(end === "depot" ? [vehicle.start] : [])];
+      roads.set(key, await osrm.route(points, { includeGeometry: options.includeGeometry, signal }));
+    }
+    return roads.get(key);
+  };
+  const limitM = (options.maxFirstToLastKm ?? options.maxDistanceKm ?? Infinity) * 1000;
+
   const routes = [];
   const unassigned = [];
   let balanceRelaxedZones = 0;
@@ -146,10 +188,20 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     const cStops = cluster.stopIdx.map((i) => solveStops[i]);
     const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
     const ownStops = cluster.stopIdx.map((i) => stops[i]);
-    const obstacle = searchObstacle({ stops: ownStops, vehicles: cVehicles, options, config });
-    const table = useMatrix || !obstacle ? await firstToLastMatrix(osrm, cVehicles, cStops, signal, { zeroDepot, depotWeight }) : undefined;
-    // Zonder eigen tabellen vraagt VROOM de rijtijden zelf op; dat houdt de aanvraag klein.
-    const matrix = useMatrix ? table : undefined;
+    let obstacle = searchObstacle({ stops: ownStops, vehicles: cVehicles, options, config });
+    let table;
+    if (useMatrix || !obstacle) {
+      try {
+        table = await firstToLastMatrix(osrm, cVehicles, cStops, signal, { zeroDepot, depotWeight });
+      } catch (err) {
+        // Zonder eigen tabellen kan VROOM nog zelf de rijtijden opvragen, als de opdracht geen eigen kost of km-grens heeft.
+        if (useMatrix || err.code === "cancelled") throw err;
+        obstacle = `geen afstandstabel: ${err.code ?? err.name}`;
+      }
+    }
+    // VROOM krijgt dezelfde tabellen mee. Dat spaart een tweede berekening in OSRM, en een adres zonder weg houdt de rest
+    // niet tegen. Zonder tabellen vraagt VROOM de rijtijden zelf op.
+    const matrix = table;
     const solveZone = async (zoneVehicles, zoneOptions = options, explorationLevel = undefined) => {
       const limited = { ...zoneOptions, timeLimitS: zoneOptions.timeLimitS ? Math.min(zoneOptions.timeLimitS, leftS()) : zoneOptions.timeLimitS };
       try {
@@ -161,15 +213,27 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       }
     };
     let solution = null;
+    let spare = null;
     let finalVehicles = cVehicles;
     if (!obstacle) {
       // Een snelle oplossing van VROOM als vertrekpunt; de zoekmotor doet het echte werk.
-      const warm = await solveZone(cVehicles, { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2));
+      let warm;
+      const longest = options.maxRouteDurationS ?? Infinity;
+      const quickVehicles = cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + longest) }));
+      try {
+        warm = await solveZone(quickVehicles, { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2));
+      } catch (err) {
+        if (err.code === "cancelled") throw err;
+        // Zonder VROOM begint de zoekmotor van nul: een storing daar kost zo geen planning.
+        log?.warn("geen vertrekpunt van VROOM", { zone: n + 1, reason: err.code ?? err.name });
+        warm = { routes: [], unassignedIdx: cStops.map((_, i) => i) };
+      }
       const ms = searchBudgetMs(options, cStops.length, stops.length, cVehicles.length);
       const label = `Zone ${n + 1} van ${clusters.length} verbeteren`;
-      solution = await refineZone({
-        stops: ownStops, vehicles: cVehicles, end, options, matrix: table, warm, ms, threads: config.searchThreads, signal, log,
-        onProgress: ({ done, total, cost }) =>
+      const refine = (from, budget, report) =>
+        refineZone({ stops: ownStops, vehicles: cVehicles, end, options, matrix: table, warm: from, ms: budget, threads: config.searchThreads, signal, log, onProgress: report });
+      try {
+        solution = await refine(warm, ms, ({ done, total, cost }) =>
           onProgress({
             phase: "optimalisatie",
             percent: 5 + Math.round((80 * (n + done / total)) / clusters.length),
@@ -177,11 +241,27 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
             total: clusters.length,
             message: `${label}: ${distanceCost ? `${thousands(cost / 1000)} km` : `${thousands(cost / 3600)} uur rijden`}`,
           }),
-      });
+        );
+        // Komt een rit op de echte weg net boven de km-grens, dan kort verder zoeken met de juiste km.
+        const legsOf = async (r) => (await roadOf(cVehicles[r.vehicleIdx], r.stopIdx.map((i) => ownStops[i]))).legs;
+        for (let turn = 0; turn < 3 && solution && !solution.beaten && Number.isFinite(limitM); turn++) {
+          const over = await correctDistances(solution.routes, legsOf, table, { zeroDepot, depotWeight, limitM });
+          if (!over) break;
+          log?.info("rit boven de km-grens op de echte weg, verder zoeken", { zone: n + 1, ritten: over });
+          const before = solution.search;
+          solution = await refine(solution, Math.min(20_000, Math.max(1000, ms * 0.15)));
+          if (solution) solution.search = { ...before, ms: before.ms + solution.search.ms, iterations: before.iterations + solution.search.iterations };
+        }
+      } catch (err) {
+        // Een fout in de eigen zoekmotor kost nooit een planning: VROOM rekent het dan volledig uit.
+        if (!signal?.aborted) log?.error("zoekmotor mislukt", { zone: n + 1, reason: err.message });
+        solution = null;
+      }
       if (signal?.aborted) throw new UpstreamError("search", "Opdracht geannuleerd", { code: "cancelled" });
-      if (solution) {
-        searched = { ms: (searched?.ms ?? 0) + solution.search.ms, iterations: (searched?.iterations ?? 0) + solution.search.iterations };
-        log?.info("zone verbeterd", { zone: n + 1, stops: cStops.length, ms: solution.search.ms, iterations: solution.search.iterations, threads: solution.search.threads });
+      if (solution?.beaten) {
+        log?.info("VROOM plande meer stops in, volledige berekening", { zone: n + 1, zoekmotor: solution.unassignedIdx.length, vroom: warm.unassignedIdx.length });
+        spare = solution;
+        solution = null;
       }
     } else log?.info("zone zonder zoekmotor", { zone: n + 1, reason: obstacle });
     if (solution) {
@@ -218,6 +298,13 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
         solution = spread;
       }
     }
+    // Rekende VROOM volledig omdat het meer stops leek te plaatsen, dan wint wie er het meeste inplant.
+    if (spare && spare.unassignedIdx.length <= solution.unassignedIdx.length) solution = spare;
+    if (solution.search) {
+      const { ms, iterations, threads } = solution.search;
+      searched = { ms: (searched?.ms ?? 0) + ms, iterations: (searched?.iterations ?? 0) + iterations };
+      log?.info("zone verbeterd", { zone: n + 1, stops: cStops.length, zonderRit: solution.unassignedIdx.length, ms, iterations, threads });
+    }
     for (const r of solution.routes) {
       routes.push({
         vehicle: cVehicles[r.vehicleIdx],
@@ -253,9 +340,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       message: `Afstanden route ${n + 1} van ${routes.length}`,
     });
     const routeStops = r.stopIdx.map((i) => stops[i]);
-    const points = [r.vehicle.start, ...routeStops];
-    if (end === "depot") points.push(depot);
-    const road = await osrm.route(points, { includeGeometry: options.includeGeometry, signal });
+    const road = await roadOf(r.vehicle, routeStops);
     const legs = road.legs;
     const m = routeStops.length;
     let cumulative = 0;

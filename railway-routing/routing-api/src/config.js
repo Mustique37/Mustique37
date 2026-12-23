@@ -56,7 +56,7 @@ function serviceUrl(env, prefix, fallbackHost, fallbackPort) {
   return `http://${shown}:${port}`;
 }
 
-export function loadConfig(env = process.env) {
+export function loadConfig(env = process.env, cores = availableParallelism()) {
   const apiKey = env.ROUTING_API_KEY ?? "";
   if (apiKey.length < 32) {
     throw new Error("ROUTING_API_KEY ontbreekt of is korter dan 32 tekens");
@@ -80,7 +80,7 @@ export function loadConfig(env = process.env) {
     vroomThreads: readInt(env, "VROOM_THREADS", 4, { min: 1, max: 64 }),
     // Eigen zoekmotor na VROOM. SEARCH_ENABLED=0 zet hem uit: dan geldt de werkwijze met alleen VROOM.
     searchEnabled: readInt(env, "SEARCH_ENABLED", 1, { min: 0, max: 1 }) === 1,
-    searchThreads: readInt(env, "SEARCH_THREADS", Math.max(1, Math.min(8, availableParallelism())), { min: 1, max: 64 }),
+    searchThreads: readInt(env, "SEARCH_THREADS", Math.max(1, Math.min(8, cores)), { min: 1, max: 64 }),
     searchMaxStops: readInt(env, "SEARCH_MAX_STOPS", 3500, { min: 0, max: 10_000 }),
     osrmMaxRoutePoints: readInt(env, "OSRM_MAX_ROUTE_POINTS", 4900, { min: 10, max: 100000 }),
     statusProbe: parseCoord(env.STATUS_PROBE_COORD || "4.3517,50.8466", "STATUS_PROBE_COORD"),

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { UpstreamError } from "../src/http.js";
 import { runOptimization } from "../src/optimizer.js";
 import { departureS, refineZone, searchBudgetMs, searchObstacle, solutionProblem, zoneProblem } from "../src/refine.js";
 import { normalizeOptimizeRequest } from "../src/validate.js";
-import { at, baseConfig, DEPOT, fakeOsrm, poorVroom, seconds, townStops } from "./helpers.js";
+import { at, baseConfig, DEPOT, fakeOsrm, meters, poorVroom, seconds, townStops } from "./helpers.js";
 
 test("vertrekuur: startregel met marge, eerste leveruur, hele minuten", () => {
   const options = { earlyStart: [{ startS: at(5), minDriveS: 7200 }, { startS: at(6), minDriveS: 3600 }], firstDeliveryS: at(7) };
@@ -92,13 +93,52 @@ test("verdeling op werktijd: ook met 0 minuten per stop krijgt niemand veel meer
   const result = await runOptimization(req, { vroom: poorVroom(calls), osrm: fakeOsrm, config, onProgress: (p) => progress.push(p) });
   assert.equal(result.summary.assigned, 150);
   assert.equal(result.summary.vehiclesUsed, 6);
-  assert.deepEqual(calls, [{ explorationLevel: 2, timeLimitS: 60 }], "VROOM geeft alleen een snel vertrekpunt");
+  assert.deepEqual(calls, [{ explorationLevel: 2, timeLimitS: 60, tables: true }], "VROOM geeft alleen een snel vertrekpunt");
   const work = result.routes.map((r) => r.drivingS + 300 * r.stopCount);
   const average = work.reduce((s, v) => s + v, 0) / 6;
   assert.ok(Math.max(...work) <= average * 1.25 && Math.min(...work) >= average * 0.75, work.map((w) => Math.round(w / 60)).join(" "));
   assert.ok(result.summary.searchIterations > 0 && result.summary.longestRouteS >= result.summary.shortestRouteS);
   assert.ok(progress.some((p) => /Zone 1 van 1 verbeteren: [\d.]+ km/.test(p.message)));
   assert.ok(progress.every((p, i) => i === 0 || p.percent >= progress[i - 1].percent), "de voortgang gaat nooit achteruit");
+});
+
+test("een lichte rit rijdt niet om: elke rit staat in de kortste volgorde, ook met een strenge verdeling", async () => {
+  const config = baseConfig();
+  const stops = townStops(40, 23);
+  const byId = new Map(stops.map((s) => [s.id, s]));
+  for (const costMode of ["distance", "time"]) {
+    const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 7 }, stops, options: { costMode, balanceTolerance: 0.05, defaultServiceS: 300, searchTimeS: 2 } }, config);
+    const result = await runOptimization(req, { vroom: poorVroom(), osrm: fakeOsrm, config });
+    assert.equal(result.summary.vehiclesUsed, 7);
+    const leg = costMode === "time" ? (a, b) => Math.round(seconds(a, b)) : (a, b) => Math.round(meters(a, b));
+    for (const r of result.routes) {
+      const list = r.stops.map((x) => byId.get(x.id));
+      const length = (l) => l.reduce((sum, x, k) => sum + leg(k ? l[k - 1] : DEPOT, x), 0);
+      let best = Infinity;
+      const walk = (last, left, sum) => {
+        if (sum >= best) return;
+        if (!left.length) best = sum;
+        left.forEach((x, k) => walk(x, [...left.slice(0, k), ...left.slice(k + 1)], sum + leg(last, x)));
+      };
+      walk(DEPOT, list, 0);
+      assert.equal(length(list), best, `${costMode}: rit met ${list.length} stops`);
+    }
+  }
+});
+
+test("iedereen rijdt, ook met een ruime speling, behalve als er minder stops dan wagens zijn", async () => {
+  const config = baseConfig();
+  const plan = async (n, count, options) => {
+    const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count }, stops: townStops(n, 31), options: { defaultServiceS: 300, searchTimeS: 2, ...options } }, config);
+    const { summary } = await runOptimization(req, { vroom: poorVroom(), osrm: fakeOsrm, config });
+    assert.equal(summary.assigned, n);
+    return summary;
+  };
+  for (const costMode of ["distance", "time"]) {
+    for (const balanceTolerance of [0.2, 1, null]) assert.equal((await plan(30, 14, { costMode, balanceTolerance })).vehiclesUsed, 14, `${costMode} ${balanceTolerance}`);
+    const small = await plan(5, 14, { costMode });
+    assert.ok(small.vehiclesUsed <= 3, `${small.vehiclesUsed} ritten voor 5 stops`);
+  }
 });
 
 test("zo weinig mogelijk wagens: minder ritten dan het vertrekpunt, binnen de werkdag", async () => {
@@ -195,23 +235,113 @@ test("onbereikbare stop: gemeld zonder rit, de rest blijft gepland", async () =>
 
 test("lukt de zoekmotor niet, dan rekent VROOM het volledig uit", async () => {
   const config = baseConfig();
-  const stops = townStops(10, 8);
-  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops, options: { explorationLevel: 5, timeLimitS: 900, searchTimeS: 1 } }, config);
-  const calls = [];
-  const warnings = [];
-  // De tabel zegt dat alles onbereikbaar is: de zoekmotor laat dan meer stops over dan VROOM.
-  const osrm = { ...fakeOsrm, table: async (pts) => ({ durations: pts.map(() => pts.map(() => 864_000)), distances: pts.map(() => pts.map(() => 10_000_000)) }) };
-  const result = await runOptimization(req, { vroom: poorVroom(calls), osrm, config, log: { info() {}, warn: (m) => warnings.push(m) } });
-  assert.equal(result.summary.engine, "vroom");
-  assert.equal(result.summary.assigned, 10);
-  assert.deepEqual(calls.map((c) => c.explorationLevel), [2, undefined]);
-  assert.ok(calls[1].timeLimitS <= 840 && calls[1].timeLimitS > 800, "nooit langer dan de totale rekentijd");
-  assert.equal(warnings.length, 1);
+  const lines = [];
+  const log = { info() {}, warn: (m) => lines.push(m), error: (m) => lines.push(m) };
+  const options = { explorationLevel: 5, timeLimitS: 900, searchTimeS: 1 };
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: townStops(10, 8), options }, config);
+  const broken = { ...fakeOsrm, table: async (pts) => ({ durations: [], distances: pts.map(() => pts.map(() => 1000)) }) };
+  const noTable = { ...fakeOsrm, table: async () => Promise.reject(new UpstreamError("osrm", "geen tabel", { code: "upstream_timeout" })) };
+  const cases = [
+    ["fout in de zoekmotor", broken, config, [2, undefined]],
+    ["geen rekendraad", fakeOsrm, { ...config, searchThreads: NaN }, [2, undefined]],
+    ["geen afstandstabel", noTable, config, [undefined]],
+  ];
+  for (const [name, osrm, conf, levels] of cases) {
+    const calls = [];
+    const result = await runOptimization(req, { vroom: poorVroom(calls), osrm, config: conf, log });
+    assert.equal(result.summary.engine, "vroom", name);
+    assert.equal(result.summary.assigned, 10, name);
+    assert.deepEqual(calls.map((c) => c.explorationLevel), levels, name);
+    assert.deepEqual(calls.map((c) => c.tables), levels.map(() => osrm !== noTable), "VROOM krijgt de tabellen mee als ze er zijn");
+    assert.ok(calls.at(-1).timeLimitS <= 840 && calls.at(-1).timeLimitS > 800, "nooit langer dan de totale rekentijd");
+  }
+  assert.deepEqual(lines, ["zoekmotor mislukt"]);
 
   const stop = new AbortController();
   const slow = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: townStops(60), options: { searchTimeS: 60 } }, config);
   setTimeout(() => stop.abort(), 200);
   await assert.rejects(runOptimization(slow, { vroom: poorVroom(), osrm: fakeOsrm, config, signal: stop.signal }), (e) => e.code === "cancelled");
+});
+
+test("plant VROOM binnen de grenzen meer stops in, dan wint wie na de volledige berekening het meeste inplant", async () => {
+  const config = baseConfig();
+  // Vier stops op één lijn, samen 59,95 km: onder de grens van 60 km, maar binnen onze marge van 100 m.
+  const stops = [0.1, 0.2, 0.3, 59_950 / 144_300].map((d, i) => ({ id: `s${i}`, lat: DEPOT.lat - d, lng: DEPOT.lng, parcels: 1 }));
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 1 }, stops, options: { costMode: "distance", maxDistanceKm: 60, searchTimeS: 1 } }, config);
+  for (const [later, engine, assigned] of [[4, "vroom", 4], [1, "vroom+search", 3]]) {
+    let calls = 0;
+    const vroom = {
+      solve: async () => {
+        const count = calls++ ? later : 4;
+        const stopIdx = [0, 1, 2, 3].slice(0, count);
+        return { routes: [{ vehicleIdx: 0, stopIdx, arrivals: stopIdx.map(() => 0), startS: 0, endS: 0 }], unassignedIdx: [0, 1, 2, 3].slice(count) };
+      },
+    };
+    const result = await runOptimization(req, { vroom, osrm: fakeOsrm, config });
+    assert.ok(calls >= 2, "VROOM rekent het ook volledig uit");
+    assert.equal(result.summary.engine, engine);
+    assert.equal(result.summary.assigned, assigned);
+  }
+});
+
+test("de km-grens geldt op de echte weg, ook als de tabel van OSRM een korter traject geeft", async () => {
+  const config = baseConfig();
+  const stops = [0.05, 0.1, 0.15, 0.25].map((d, i) => ({ id: `s${i}`, lat: DEPOT.lat - d, lng: DEPOT.lng, parcels: 1 }));
+  const longer = (a, b) => (a.lat === stops[2].lat && b.lat === stops[3].lat ? 3000 : 0);
+  let measured = 0;
+  const osrm = {
+    ...fakeOsrm,
+    route: async (pts) => {
+      measured++;
+      const { legs, durationS } = await fakeOsrm.route(pts);
+      legs.forEach((l, k) => (l.distanceM += longer(pts[k], pts[k + 1])));
+      return { legs, durationS, distanceM: legs.reduce((s, l) => s + l.distanceM, 0), geometry: null };
+    },
+  };
+  // Volgens de tabel past alles in één rit van 28,9 km; op de weg is die rit 31,9 km.
+  for (const costMode of ["distance", "time"]) {
+    const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops, options: { mode: "max_vehicles", costMode, maxFirstToLastKm: 30, searchTimeS: 1 } }, config);
+    const lines = [];
+    const result = await runOptimization(req, { vroom: poorVroom(), osrm, config, log: { info: (m) => lines.push(m), warn: (m) => lines.push(m) } });
+    assert.equal(result.summary.assigned, 4);
+    assert.ok(result.routes.every((r) => r.firstToLastM <= 30_000), result.routes.map((r) => r.firstToLastM).join(" "));
+    assert.ok(lines.some((l) => l.startsWith("rit boven de km-grens")), lines.join(", "));
+  }
+  // Zonder km-grens is er niets na te meten: één aanvraag per rit.
+  measured = 0;
+  const free = await runOptimization(normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops, options: { searchTimeS: 1 } }, config), { vroom: poorVroom(), osrm, config });
+  assert.equal(measured, free.routes.length);
+});
+
+test("krappe dag: zoveel mogelijk stops, ook met een vroege start en een maximale werkduur", async () => {
+  const config = baseConfig();
+  const stops = townStops(120, 17);
+  const options = { shiftStart: "07:00", shiftEnd: "23:59", defaultServiceS: 600, costMode: "distance", countDepotKm: false, maxRouteDurationS: 6 * 3600, searchTimeS: 3, earlyStart: [{ start: "05:00", minDriveMinutes: 60 }] };
+  // VROOM kent de werkduur niet in zijn eerste berekening en zegt dat alles past.
+  const run = (count, extra = {}) => runOptimization(normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count }, stops, options: { ...options, ...extra } }, config), { vroom: poorVroom(), osrm: fakeOsrm, config });
+  const [short, few] = await Promise.all([run(4), run(12, { mode: "max_vehicles" })]);
+  assert.equal(short.summary.engine, "vroom+search");
+  assert.ok(short.summary.unassigned > 0 && short.routes.every((r) => r.durationS <= 6 * 3600));
+  // Elke rit is vol: er past geen enkele stop meer bij met een omweg van een paar minuten.
+  assert.ok(short.routes.every((r) => r.durationS >= 5.5 * 3600), short.routes.map((r) => r.durationS).join(" "));
+  assert.equal(few.summary.unassigned, 0);
+  const least = Math.ceil(few.routes.reduce((s, r) => s + r.durationS, 0) / (6 * 3600));
+  assert.ok(few.summary.vehiclesUsed <= least + 1, `${few.summary.vehiclesUsed} ritten, minstens ${least}`);
+});
+
+test("valt VROOM uit, dan maakt de zoekmotor de planning van nul", async () => {
+  const config = baseConfig();
+  const down = { solve: async () => { throw new UpstreamError("vroom", "VROOM antwoordt niet", { code: "upstream_unreachable", retryable: true }); } };
+  for (const options of [{ balanceTolerance: 0.3 }, { mode: "max_vehicles", maxRouteDurationS: 8 * 3600 }]) {
+    const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 6 }, stops: townStops(70, 13), options: { costMode: "distance", countDepotKm: false, defaultServiceS: 300, searchTimeS: 2, ...options } }, config);
+    const result = await runOptimization(req, { vroom: down, osrm: fakeOsrm, config });
+    assert.equal(result.summary.assigned, 70);
+    if (options.mode) assert.ok(result.summary.vehiclesUsed <= 3, `${result.summary.vehiclesUsed} ritten`);
+    else assert.equal(result.summary.vehiclesUsed, 6);
+  }
+  // Kan de zoekmotor het ook niet, dan mislukt de opdracht zoals voordien.
+  const windows = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: townStops(5).map((s) => ({ ...s, timeWindow: { start: "09:00", end: "12:00" } })) }, config);
+  await assert.rejects(runOptimization(windows, { vroom: down, osrm: fakeOsrm, config }), (e) => e.code === "upstream_unreachable");
 });
 
 test("probleem van een zone: eigen kostentabel, lading en vaste kost", async () => {

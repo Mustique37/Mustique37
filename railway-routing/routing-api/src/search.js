@@ -35,10 +35,15 @@ export function makeRng(seed) {
 
 /**
  * meanRemoved: gemiddeld aantal stops dat per stap uit de ritten gaat. maxString: hoogstens zoveel opeenvolgende stops per rit.
- * blink: kans dat een plaats overgeslagen wordt. split en keepMore: een stuk in het midden laten staan.
+ * blink: kans dat een plaats overgeslagen wordt. split: kans om een stuk in het midden te laten staan; keepMore: kans dat dat
+ * stuk niet verder groeit. Het artikel neemt 0,01; op een echte dag met 556 stops gaf 0,1 kortere ritten.
  * near: een stop alleen naast zijn dichtste buren proberen (0 = overal). whole: kans om een hele rit leeg te maken.
+ * retry: is de dag te krap, dan zoveel van de stops die al zonder rit staan per stap opnieuw proberen (0 = allemaal), en
+ * retryFull: met welke kans zo'n stop dan overal geprobeerd wordt in plaats van alleen naast zijn buren.
+ * base: gewicht van een stop zonder rit in de zoektocht (0 = de zware boete van het probleem zelf). grow: zoveel komt er per
+ * stap bij voor elke stop die zonder rit blijft.
  */
-export const SEARCH_DEFAULTS = { meanRemoved: 10, maxString: 10, blink: 0.01, split: 0.5, keepMore: 0.01, near: 25, whole: 0 };
+export const SEARCH_DEFAULTS = { meanRemoved: 10, maxString: 10, blink: 0.01, split: 0.5, keepMore: 0.1, near: 25, whole: 0, retry: 6, retryFull: 0.1, base: 0, grow: 0 };
 
 /** Buren per stop, dichtste eerst, op de som van heen en terug. Hoogstens K per stop. */
 export function neighbours(N, S, cost, K) {
@@ -55,12 +60,16 @@ export function neighbours(N, S, cost, K) {
   return { list, k };
 }
 
-/** Zachte boete van een rit met L stops en werktijd w buiten de band. */
+/**
+ * Zachte boete van een rit met L stops en werktijd w buiten de band. Te weinig werk weegt lichter (low) dan te veel: woog
+ * het zwaarder dan een seconde rijden, dan zou een lichte rit omrijden om aan genoeg werktijd te komen. empty: boete voor een
+ * wagen die niet rijdt terwijl iedereen moet rijden (useAll).
+ */
 export function bandPenalty(band, w, L) {
   if (!band) return 0;
-  if (L === 0) return band.useAll ? band.weight * band.lo : 0;
+  if (L === 0) return band.useAll ? band.empty ?? band.weight * band.lo : 0;
   if (w > band.hi) return band.weight * (w - band.hi);
-  if (w < band.lo) return band.weight * (band.lo - w);
+  if (w < band.lo) return (band.low ?? band.weight) * (band.lo - w);
   return 0;
 }
 
@@ -107,6 +116,13 @@ export class Search {
     this.sNAbsent = 0;
     this.sTotal = 0;
     this.order = i32(n);
+    this.again = i32(N).fill(-1); // in welke stap een stop die al zonder rit stond opnieuw geprobeerd wordt
+    this.seed = S;
+    this.fresh = true;
+    // Gewicht van een stop zonder rit. Met grow weegt ze zwaarder hoe langer ze blijft liggen.
+    this.weight = f64(N).fill(this.par.base > 0 ? this.par.base : p.lost);
+    this.absW = 0;
+    this.sAbsW = 0;
     this.keyOf = f64(N);
     for (let i = S; i < N; i++) this.keyOf[i] = p.cost[p.start[0] * N + i];
     this.blinkIn = 0;
@@ -213,6 +229,7 @@ export class Search {
     this.sNAbsent = this.nAbsent;
     for (let i = 0; i < this.nAbsent; i++) this.sAbsent[i] = this.absent[i];
     this.sTotal = this.total;
+    this.sAbsW = this.absW;
   }
 
   commit() {
@@ -254,6 +271,7 @@ export class Search {
       this.routeOf[this.absent[i]] = -1;
     }
     this.total = this.sTotal;
+    this.absW = this.sAbsW;
   }
 
   /** Pas de totalen van rit r aan met de verschillen. */
@@ -271,8 +289,8 @@ export class Search {
 
   /** Haal l opeenvolgende stops rond positie `at` uit rit r; met keep blijven er zoveel in het midden staan. */
   removeString(r, at, l, keep) {
-    const { N, cost, time, dist, service, balance, load, start, closed, fixed, lost } = this.p;
-    const { seq, arc, tarc, pos, CAP } = this;
+    const { N, cost, time, dist, service, balance, load, start, closed, fixed } = this.p;
+    const { seq, arc, tarc, pos, CAP, weight } = this;
     this.touch(r);
     const base = r * CAP;
     const L = this.len[r];
@@ -289,6 +307,7 @@ export class Search {
     let ds = 0;
     let db = 0;
     let dq = 0;
+    let dw = 0;
     let cut = false;
     for (let k = s; k < L; k++) {
       const x = seq[base + k];
@@ -301,6 +320,7 @@ export class Search {
         ds -= service[x];
         db -= balance[x];
         if (load) dq -= load[x];
+        dw += weight[x];
         cut = true;
         continue;
       }
@@ -333,7 +353,8 @@ export class Search {
     if (w === 0) dc -= fixed[r];
     this.len[r] = w;
     this.shift(r, dc, dt, ds, db, dd, dq);
-    this.total += (L - w) * lost;
+    this.total += dw;
+    this.absW += dw;
   }
 
   /** Haal stukken uit ritten rond een willekeurige stop. */
@@ -348,7 +369,7 @@ export class Search {
     const lm = Math.min(par.maxString, placed / used);
     const km = (4 * par.meanRemoved) / (1 + lm) - 1;
     const ks = Math.floor(rng() * km + 1);
-    const seed = this.A[Math.floor(rng() * this.nA)];
+    const seed = (this.seed = this.A[Math.floor(rng() * this.nA)]);
     const mark = this.rMark;
     const tick = ++this.tick;
     let done = 0;
@@ -381,12 +402,48 @@ export class Search {
     if (pick >= 0) this.removeString(pick, 0, len[pick], 0);
   }
 
+  /**
+   * Kies welke stops deze stap een plaats zoeken en zet ze in `order`: alles wat er net uit ging en, als er al veel stops
+   * zonder rit stonden, een greep daaruit met voorkeur voor stops dicht bij het stuk dat net leeg kwam. Geeft het aantal.
+   */
+  pickAbsent() {
+    const { rng, order, absent, par } = this;
+    const { N, cost } = this.p;
+    const m = this.nAbsent;
+    const old = this.sNAbsent;
+    if (!(par.retry > 0) || this.fresh || old <= par.retry) {
+      for (let i = 0; i < m; i++) order[i] = absent[i];
+      this.nAbsent = 0;
+      this.fresh = false;
+      return m;
+    }
+    const row = this.seed * N;
+    let k = 0;
+    for (; k < par.retry; k++) {
+      let j = k + Math.floor(rng() * (old - k));
+      for (let t = 0; t < 2; t++) {
+        const q = k + Math.floor(rng() * (old - k));
+        if (cost[row + absent[q]] < cost[row + absent[j]]) j = q;
+      }
+      const x = absent[j];
+      absent[j] = absent[k];
+      absent[k] = x;
+      order[k] = x;
+      this.again[x] = this.tick;
+    }
+    const kept = old - k;
+    for (let i = old; i < m; i++) order[k++] = absent[i];
+    for (let i = 0; i < kept; i++) absent[i] = absent[i + par.retry];
+    this.nAbsent = kept;
+    return k;
+  }
+
   /** Zet de losse stops terug, elk op zijn goedkoopste plaats. */
   recreate() {
-    const m = this.nAbsent;
-    if (!m) return;
-    const { rng, order, absent, keyOf } = this;
-    for (let i = 0; i < m; i++) order[i] = absent[i];
+    if (!this.nAbsent) return;
+    const { rng, order, absent, keyOf, again } = this;
+    const stamp = this.tick;
+    const m = this.pickAbsent();
     for (let i = m - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       const t = order[i];
@@ -408,9 +465,12 @@ export class Search {
         order[j + 1] = x;
       }
     }
-    this.nAbsent = 0;
-    const K = this.par.near;
-    for (let i = 0; i < m; i++) if (!(K ? this.insertNear(order[i], K) : this.insert(order[i]))) absent[this.nAbsent++] = order[i];
+    const { near, retryFull } = this.par;
+    for (let i = 0; i < m; i++) {
+      const x = order[i];
+      const everywhere = again[x] !== stamp || rng() < retryFull;
+      if (!(near ? this.insertNear(x, near, everywhere) : this.insert(x))) absent[this.nAbsent++] = x;
+    }
   }
 
   /**
@@ -466,7 +526,7 @@ export class Search {
       if (lead && w + lead[k === 0 ? c : seq[base]] > maxEnd[r]) continue;
       if (band) {
         const b = this.rBal[r] + dt + balance[c];
-        d += (b > band.hi ? band.weight * (b - band.hi) : b < band.lo ? band.weight * (band.lo - b) : 0) - this.rPen[r];
+        d += (b > band.hi ? band.weight * (b - band.hi) : b < band.lo ? (band.low ?? band.weight) * (band.lo - b) : 0) - this.rPen[r];
         if (d >= best) continue;
       }
       if (dist) {
@@ -521,8 +581,8 @@ export class Search {
     return true;
   }
 
-  /** Beste plaats naast een van de K dichtste buren, of vooraan in een rit. Past er niets, dan overal zoeken. */
-  insertNear(c, K) {
+  /** Beste plaats naast een van de K dichtste buren, of vooraan in een rit. Past er niets, dan met `everywhere` overal zoeken. */
+  insertNear(c, K, everywhere = true) {
     const { nbr, nk } = this.p;
     const { routeOf, pos, rMark, rOff, R, nR } = this;
     const tick = ++this.tick;
@@ -553,14 +613,14 @@ export class Search {
         bp = this.bp;
       }
     }
-    if (br < 0) return this.insert(c);
+    if (br < 0) return everywhere && this.insert(c);
     this.place(c, br, bp);
     return true;
   }
 
   /** Zet stop c in rit r op positie k0. */
   place(c, r, k0) {
-    const { N, cost, time, dist, service, balance, load, start, closed, fixed, lost } = this.p;
+    const { N, cost, time, dist, service, balance, load, start, closed, fixed } = this.p;
     const { seq, arc, tarc, len, pos, CAP } = this;
     this.touch(r);
     const base = r * CAP;
@@ -594,7 +654,8 @@ export class Search {
     if (L === 0) dc += fixed[r];
     len[r] = L + 1;
     this.shift(r, dc, dt, service[c], balance[c], dd, load ? load[c] : 0);
-    this.total -= lost;
+    this.total -= this.weight[c];
+    this.absW -= this.weight[c];
   }
 
   /**
@@ -602,7 +663,7 @@ export class Search {
    * Een rit boven een harde grens verliest achteraan stops tot hij past; wat niet in een rit staat, wordt afwezig.
    */
   load(routes, { vehicles = null, stops = null } = {}) {
-    const { V, N, S, maxStops, lost } = this.p;
+    const { V, N, S, maxStops } = this.p;
     const { R, A, CAP } = this;
     for (let i = 0; i < this.nTouched; i++) this.touchedMark[this.touched[i]] = 0;
     this.nTouched = 0;
@@ -632,7 +693,10 @@ export class Search {
     }
     this.nAbsent = 0;
     for (let i = 0; i < this.nA; i++) if (this.routeOf[A[i]] < 0) this.absent[this.nAbsent++] = A[i];
-    this.total += this.nAbsent * lost;
+    this.absW = 0;
+    for (let i = 0; i < this.nAbsent; i++) this.absW += this.weight[this.absent[i]];
+    this.total += this.absW;
+    this.fresh = true;
     this.best = null;
     this.bestTotal = Infinity;
   }
@@ -658,11 +722,25 @@ export class Search {
     return out;
   }
 
+  /** De echte score: elke stop zonder rit weegt daarin even zwaar, los van het gewicht waarmee de zoektocht werkt. */
+  score() {
+    return this.total - this.absW + this.nAbsent * this.p.lost;
+  }
+
   record() {
-    if (this.total < this.bestTotal - 1e-6) {
-      this.bestTotal = this.total;
+    const score = this.score();
+    if (score < this.bestTotal - 1e-6) {
+      this.bestTotal = score;
       this.best = this.snapshot();
     }
+  }
+
+  /** Stops die nog altijd zonder rit staan, zwaarder laten wegen. */
+  heavier(steps) {
+    const add = this.par.grow * steps;
+    for (let i = 0; i < this.nAbsent; i++) this.weight[this.absent[i]] += add;
+    this.total += add * this.nAbsent;
+    this.absW += add * this.nAbsent;
   }
 
   /** Eén stap; geeft terug of ze aanvaard is. */
@@ -672,13 +750,13 @@ export class Search {
     this.ruin();
     this.recreate();
     this.iterations++;
-    if (this.total < before - T * Math.log(1 - this.rng()) && this.withinLimits()) {
+    const accepted = this.total < before - T * Math.log(1 - this.rng()) && this.withinLimits();
+    if (accepted) {
       this.commit();
-      if (this.total < this.bestTotal - 1e-6) this.record();
-      return true;
-    }
-    this.rollback();
-    return false;
+      this.record();
+    } else this.rollback();
+    if (this.par.grow > 0 && this.nAbsent && (this.iterations & 63) === 0) this.heavier(64);
+    return accepted;
   }
 
   /** Koel af van tA naar tB, op tijd (ms) of op een vast aantal stappen. */
@@ -703,7 +781,7 @@ export class Search {
  * geheugen zodat elke rekendraad dezelfde tabel leest. Grenzen: één getal voor alle wagens of een lijst per wagen.
  * service telt voor de harde grenzen, balance voor de verdeling van het werk (standaard dezelfde).
  * lead: per stop hoeveel later (of vroeger, negatief) een rit vertrekt als ze met die stop begint; maxEnd is de grens op
- * vertrek + werktijd. band: gewenste werktijd per rit { lo, hi, weight, useAll }.
+ * vertrek + werktijd. band: gewenste werktijd per rit { lo, hi, weight, low, empty, useAll }.
  */
 export function buildProblem({
   S = 1, V, start = null, closed = false, cost, time, dist = null, service, balance = null, load = null, cap = null,

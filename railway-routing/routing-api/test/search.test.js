@@ -22,14 +22,16 @@ test("zoekmotor: bijgehouden totalen kloppen met een volledige herberekening, oo
       load: g() < 0.5 ? Array.from({ length: N }, () => 1 + Math.floor(g() * 3)) : null, cap: 30,
       maxStops: g() < 0.5 ? Math.ceil((n / V) * 1.3) : null, maxWork: g() < 0.5 ? 12_000 : null, maxDrive: g() < 0.5 ? 9000 : null,
       fixed: g() < 0.3 ? 5000 : null, maxEnd: g() < 0.5 ? 11_000 : null, lead: g() < 0.5 ? Array.from({ length: N }, () => Math.round((g() - 0.5) * 3000)) : null,
-      band: g() < 0.6 ? { lo: 3000, hi: 6000, weight: 10, useAll: g() < 0.5 } : null,
+      band: g() < 0.6 ? { lo: 3000, hi: 6000, weight: 10, low: g() < 0.5 ? 2 : undefined, useAll: g() < 0.5 } : null,
     });
-    const s = new Search(p, seed, { near: g() < 0.5 ? 5 : 0, whole: g() < 0.3 ? 0.1 : 0 });
+    const s = new Search(p, seed, { near: g() < 0.5 ? 5 : 0, whole: g() < 0.3 ? 0.1 : 0, retry: g() < 0.7 ? 3 : 0, base: g() < 0.5 ? 2000 : 0, grow: g() < 0.5 ? 1 : 0 });
     s.recreate();
     s.load(s.snapshot());
     const check = () => {
       const e = evaluate(p, s.snapshot());
-      assert.ok(Math.abs(e.total - s.total) < 1e-3, `totaal ${seed}`);
+      assert.ok(Math.abs(e.total - s.score()) < 1e-3, `totaal ${seed}`);
+      const waiting = [...s.absent.subarray(0, s.nAbsent)];
+      assert.ok(Math.abs(waiting.reduce((a, x) => a + s.weight[x], 0) - s.absW) < 1e-3, `gewicht ${seed}`);
       assert.equal(e.missing, s.nAbsent);
       assert.equal(e.double, 0);
       assert.ok(e.ok, `grens ${seed}`);
@@ -37,11 +39,11 @@ test("zoekmotor: bijgehouden totalen kloppen met een volledige herberekening, oo
     check();
     for (let i = 0; i < 200; i++) {
       const before = JSON.stringify(s.snapshot());
-      const total = s.total;
+      const score = s.score();
       if (s.step(300)) accepted++;
       else {
         assert.equal(JSON.stringify(s.snapshot()), before);
-        assert.equal(s.total, total);
+        assert.ok(Math.abs(s.score() - score) < 1e-3);
       }
       if (i % 10 === 0) check();
     }
@@ -90,6 +92,7 @@ test("zoekmotor: buren staan van dichtbij naar ver en de boete telt buiten de ba
   assert.equal(bandPenalty(band, 150, 3), 0);
   assert.equal(bandPenalty(band, 250, 3), 100);
   assert.equal(bandPenalty(band, 60, 3), 80);
+  assert.equal(bandPenalty({ ...band, low: 0.5 }, 60, 3), 20, "te weinig werk mag lichter wegen");
   assert.equal(bandPenalty(band, 0, 0), 200, "een wagen die niet rijdt telt als een lege dag");
   assert.equal(bandPenalty({ ...band, useAll: false }, 0, 0), 0);
   assert.equal(bandPenalty(null, 999, 3), 0);
@@ -122,9 +125,13 @@ test("rekendraden: beter dan het vertrekpunt, eerlijk verdeeld, en een deel van 
   assert.equal(await running, null);
   assert.ok(Date.now() - t0 < 5000, "annuleren stopt de draden meteen");
 
-  // Vallen alle draden uit, dan komt er geen resultaat, ook al was er een bruikbaar vertrekpunt.
-  const crash = await improve({ ...problem, nbr: null }, { warm, threads: 2, groups: 1, iterations: 1000, epochs: 8, balance });
-  assert.equal(crash, null);
+  // Vallen alle draden uit of starten ze niet, dan komt er geen resultaat, ook al was er een bruikbaar vertrekpunt.
+  const lines = [];
+  const log = { warn: (message, { aantal, reason }) => lines.push([message, aantal, reason]) };
+  for (const fault of [{ nbr: null }, { cannotBeCopied: () => {} }]) {
+    assert.equal(await improve({ ...problem, ...fault }, { warm, threads: 2, groups: 1, iterations: 1000, epochs: 8, balance, log }), null);
+  }
+  assert.deepEqual(lines, [["rekendraden uitgevallen", 2, "TypeError"], ["rekendraden uitgevallen", 2, "DataCloneError"]]);
 });
 
 test("band en groepen: gemiddelde werktijd met speling, elke wagen in precies één groep", async () => {

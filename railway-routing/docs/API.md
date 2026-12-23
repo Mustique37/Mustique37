@@ -25,11 +25,12 @@ De routing-api is de enige publieke dienst. Ze praat via het private Railway-net
 
 ```json
 {
-  "api": { "ok": true, "version": "1.0.0", "uptimeS": 3600,
+  "api": { "ok": true, "version": "1.1.0", "uptimeS": 3600,
            "jobs": { "queued": 0, "running": 1, "stored": 4, "persistent": true } },
   "vroom": { "ok": true, "latencyMs": 12, "error": null },
   "osrm": { "ok": true, "latencyMs": 8, "error": null, "dataVersion": "..." },
-  "limits": { "maxStops": 15000, "maxVehicles": 500, "clusterMaxStops": 800, "maxConcurrentJobs": 1 }
+  "limits": { "maxStops": 15000, "maxVehicles": 500, "clusterMaxStops": 800, "maxConcurrentJobs": 1 },
+  "search": { "enabled": true, "threads": 8, "maxStops": 3500 }
 }
 ```
 
@@ -80,13 +81,13 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `stops[].serviceS` | nee | Stoptijd in seconden. Standaard `defaultServiceS` plus `extraParcelS` per extra pakje |
 | `stops[].timeWindow` | nee | Tijdvenster `{ "start": "UU:MM", "end": "UU:MM" }` |
 | `stops[].group` | nee | Groep voor de strategie `groups`, bijvoorbeeld de provincie. Tekst van 1 tot 60 tekens, geen persoonsgegevens |
-| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens. Geef in die modus genoeg wagens om alles in te plannen: de API gebruikt er zo weinig mogelijk |
+| `options.mode` | nee | `all_vehicles`: alle chauffeurs krijgen werk, zolang er niet minder stops dan wagens zijn. `max_vehicles`: hoogstens dit aantal, zo weinig mogelijk wagens. Geef in die modus genoeg wagens om alles in te plannen: de API gebruikt er zo weinig mogelijk |
 | `options.shiftStart`, `shiftEnd` | nee | Werkvenster, standaard 08:00 tot 21:00 |
 | `options.maxDistanceKm` | nee | Maximum aantal km per wagen over de weg, bijvoorbeeld 500 |
 | `options.maxFirstToLastKm` | nee | Maximum aantal km van de eerste tot de laatste stop, bijvoorbeeld 193. De rit van en naar het vertrekpunt telt niet mee voor deze grens, maar de rijtijd ervan telt wel mee in het werkvenster. Met deze optie geldt `maxDistanceKm` niet |
 | `options.strategy` | nee | `global` (standaard): alle stops samen. `regions`: eerst één regio per wagen, daarna de beste rit per regio. `groups`: routes blijven binnen de `group` van de stops, bijvoorbeeld per provincie, met minstens één wagen per groep |
 | `options.maxDrivingTimeS` | nee | Maximale rijtijd per wagen in seconden, zonder stoptijd |
-| `options.balanceTolerance` | nee | Gewenste afwijking van de gemiddelde **werktijd** per route bij `all_vehicles`: rijden plus leveren, niet het aantal stops. Een rit met weinig stops ver weg kan even lang duren als een rit met veel stops dichtbij. Standaard 0,1: elke rit tussen 10 procent onder en 10 procent boven het gemiddelde. Meer speling geeft minder km. `null` = geen bovengrens, wel krijgt elke chauffeur minstens een halve gemiddelde dag. De balans is een voorkeur: er blijft nooit een stop over door de balans. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
+| `options.balanceTolerance` | nee | Gewenste afwijking van de gemiddelde **werktijd** per route bij `all_vehicles`: rijden plus leveren, niet het aantal stops. Een rit met weinig stops ver weg kan even lang duren als een rit met veel stops dichtbij. Standaard 0,1: elke rit tussen 10 procent onder en 10 procent boven het gemiddelde. Meer speling geeft minder km. Een chauffeur krijgt liefst minstens een halve gemiddelde dag, ook bij meer dan 0,5. `null` = geen bovengrens. De balans is een voorkeur: er blijft nooit een stop over door de balans. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
 | `options.balanceServiceS` | nee | Voor de verdeling telt elke stop minstens zoveel seconden, ook als `serviceS` korter of 0 is. Standaard 300. De aankomsttijden volgen altijd `serviceS` |
 | `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes. De eigen zoekmotor rekent dan bij 550 stops ongeveer 20 seconden (0 tot 2), 60 seconden (3 en 4) of 165 seconden (5), en nooit langer dan 5 minuten voor de hele opdracht |
 | `options.searchTimeS` | nee | Zelf gekozen rekentijd van de eigen zoekmotor voor de hele opdracht, 0 tot 600 seconden. `0` = alleen VROOM |
@@ -122,9 +123,12 @@ Met `clusterMaxStops` tot 5000 rekent de API alle stops in één geheel, wat de 
 ### Hoe de routes berekend worden
 
 1. OSRM geeft de rijtijd en de wegafstand tussen alle punten.
-2. VROOM maakt in enkele seconden een eerste oplossing.
-3. De eigen zoekmotor verbetert die: hij haalt telkens een tiental stops uit naburige ritten en zet ze terug op de beste plaats, met meerdere rekenkernen tegelijk. Hij houdt rekening met de km of de uren, de verdeling van de werktijd en alle grenzen.
-4. De API kijkt het resultaat na op de tabellen zelf: elke stop één keer, elke grens gehaald, elke aankomsttijd correct. Klopt er iets niet, dan rekent VROOM het volledig uit.
+2. VROOM maakt in enkele seconden een eerste oplossing. Antwoordt VROOM niet, dan begint de eigen zoekmotor van nul.
+3. De eigen zoekmotor verbetert die: hij haalt telkens een tiental stops uit naburige ritten en zet ze terug op de beste plaats, met meerdere rekenkernen tegelijk. Hij werkt in deze volgorde:
+   - **Iedereen mee.** Elke stop krijgt een rit binnen alle grenzen. Is de dag daarvoor te krap, dan zoekt hij de planning met de meeste stops. De rest staat in `unassigned`.
+   - **Minder ritten**, alleen bij `mode: "max_vehicles"`. Hij laat telkens een rit weg, zolang elke stop een plaats houdt.
+   - **Korter.** Zo weinig mogelijk km of uren, met een eerlijke verdeling van de werktijd. Daarna krijgt elke rit apart zijn kortste volgorde: een lichte rit rijdt nooit om, alleen om aan genoeg uren te komen.
+4. De API kijkt het resultaat na op de tabellen zelf: elke stop één keer, elke grens gehaald, elke aankomsttijd correct. Geldt er een km-grens, dan meet hij elke rit ook na op de echte weg en zoekt hij kort verder als een rit er net boven komt. Klopt er iets niet, dan rekent VROOM het volledig uit. Plande VROOM in stap 2 binnen de grenzen meer stops in, dan rekent VROOM ook volledig en telt de planning met de meeste stops.
 
 De zoekmotor wordt overgeslagen bij minder dan 3 stops, bij stops met een eigen `timeWindow`, bij wagens met een verschillend vertrekuur of vertrekpunt samen met `earlyStart` of `firstDeliveryAt`, en bij deelgebieden groter dan `SEARCH_MAX_STOPS`. Dan werkt de API zoals voordien, met alleen VROOM: `balanceTolerance` begrenst dan het aantal stops per rit en `summary.balanceRelaxed` telt de deelgebieden waar die grens losgelaten werd om alle stops in te plannen.
 
@@ -162,7 +166,7 @@ Vraag elke 2 tot 5 seconden op tot `status` gelijk is aan `done`, `failed` of `c
 | `failed` | Mislukt, `error.code` en `error.message` zeggen waarom |
 | `cancelled` | Geannuleerd |
 
-Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, geeft de API `404`: dien de opdracht dan opnieuw in. Bij een herstart tijdens de berekening wordt een opdracht `failed` met code `interrupted`.
+Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, geeft de API `404`: dien de opdracht dan opnieuw in. Stopt de dienst gewoon tijdens de berekening, zoals bij een nieuwe versie, dan staat de opdracht daarna op `cancelled`. Na een crash is dat `failed` met code `interrupted`. Ook dat blijft alleen bewaard met een volume.
 
 ### Resultaat
 
@@ -174,8 +178,8 @@ Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, ge
     "stops": 2500, "assigned": 2500, "unassigned": 0, "parcels": 3740,
     "vehiclesAvailable": 20, "vehiclesUsed": 20, "clusters": 4,
     "distanceM": 2836000, "countedDistanceM": 2836000, "firstToLastM": 2219000,
-    "drivingS": 52000, "serviceS": 360000,
-    "earliestStartTime": "08:00", "latestEndTime": "19:02", "computeMs": 74300
+    "drivingS": 182000, "serviceS": 360000,
+    "earliestStartTime": "08:00", "latestEndTime": "16:17", "computeMs": 402000
   },
   "routes": [
     {

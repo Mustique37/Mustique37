@@ -66,6 +66,11 @@ export function createVroomClient(config) {
       return vehicle;
     });
 
+    // VROOM weigert een opdracht zodra het aantal ritten en stops maal het duurste traject boven 2^32 komt. Een onbereikbaar
+    // adres mag de rest niet tegenhouden: begrens dat traject, het past dan nog altijd in geen enkel werkvenster.
+    const cap = Math.floor(4_000_000_000 / (jobs.length + 2 * vehicles.length + 2));
+    const capped = (m) => m.map((row) => (row.some((v) => v > cap) ? row.map((v) => Math.min(v, cap)) : row));
+
     const vroomOptions = { g: false, x: explorationLevel ?? options.explorationLevel, t: config.vroomThreads };
     if (options.timeLimitS) vroomOptions.l = options.timeLimitS;
 
@@ -82,10 +87,10 @@ export function createVroomClient(config) {
             ? {
                 matrices: {
                   car: {
-                    durations: matrix.durations,
-                    // Afstanden zijn alleen nodig voor max_distance; weglaten spaart een derde van de aanvraag.
-                    ...(matrix.costs && !vroomVehicles.some((v) => v.max_distance) ? {} : { distances: matrix.distances }),
-                    ...(matrix.costs ? { costs: matrix.costs } : {}),
+                    durations: capped(matrix.durations),
+                    // Afstanden zijn alleen nodig voor max_distance; weglaten houdt de aanvraag klein.
+                    ...(vroomVehicles.some((v) => v.max_distance) ? { distances: matrix.distances } : {}),
+                    ...(matrix.costs ? { costs: capped(matrix.costs) } : {}),
                   },
                 },
               }

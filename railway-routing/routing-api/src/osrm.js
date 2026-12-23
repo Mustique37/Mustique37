@@ -1,7 +1,7 @@
 import { requestJson, UpstreamError } from "./http.js";
 
 // Client voor OSRM: gezondheid en echte wegafstanden over het wegennet.
-export function createOsrmClient(config) {
+export function createOsrmClient(config, { tablePairs = 1_000_000, tableParallel = 3 } = {}) {
   const base = `${config.osrmUrl}`;
   const profile = config.osrmProfile;
   const fmt = (p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
@@ -62,18 +62,42 @@ export function createOsrmClient(config) {
     return { distanceM, durationS, legs, geometry: includeGeometry ? geometry : null };
   }
 
-  /** Rijtijden en afstanden tussen alle punten, afgerond op hele seconden en meters. */
+  /**
+   * Rijtijden en afstanden tussen alle punten, afgerond op hele seconden en meters. Een grote tabel gaat in stukken van
+   * hoogstens tablePairs paren, zodat elke aanvraag ruim binnen de time-out blijft. Drie tegelijk: OSRM heeft standaard vier
+   * rekendraden, en een aanvraag die te lang op een vrije draad wacht, breekt hij af.
+   */
   async function table(points, { signal } = {}) {
+    const n = points.length;
     const url = `${base}/table/v1/${profile}/${points.map(fmt).join(";")}?annotations=duration,distance`;
-    const { status, data } = await requestJson("osrm", url, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal });
-    if (status !== 200 || data?.code !== "Ok") {
-      throw new UpstreamError("osrm", `OSRM kon geen afstandstabel berekenen: ${data?.code ?? `HTTP ${status}`}`, {
-        status,
-        code: "routing_failed",
-      });
+    const rows = Math.max(1, Math.min(n, Math.floor(tablePairs / n)));
+    const parts = Array.from({ length: Math.ceil(n / rows) }, (_, i) => i * rows);
+    const durations = [];
+    const distances = [];
+    const round = (row, far) => row.map((v) => Math.round(v ?? far));
+    const failed = new AbortController();
+    const either = signal ? AbortSignal.any([signal, failed.signal]) : failed.signal;
+    const work = async () => {
+      for (let from = parts.shift(); from !== undefined; from = parts.shift()) {
+        const some = rows < n ? `&sources=${Array.from({ length: Math.min(rows, n - from) }, (_, i) => from + i).join(";")}` : "";
+        const { status, data } = await requestJson("osrm", url + some, { timeoutMs: config.osrmTimeoutMs, retries: 2, signal: either });
+        if (status !== 200 || data?.code !== "Ok") {
+          throw new UpstreamError("osrm", `OSRM kon geen afstandstabel berekenen: ${data?.code ?? `HTTP ${status}`}`, {
+            status,
+            code: "routing_failed",
+          });
+        }
+        data.durations.forEach((row, i) => (durations[from + i] = round(row, UNREACHABLE_S)));
+        data.distances.forEach((row, i) => (distances[from + i] = round(row, UNREACHABLE_M)));
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(tableParallel, parts.length) }, work));
+    } finally {
+      // Mislukt één stuk, dan hoeft de rest niet meer.
+      failed.abort();
     }
-    const round = (m, far) => m.map((row) => row.map((v) => Math.round(v ?? far)));
-    return { durations: round(data.durations, UNREACHABLE_S), distances: round(data.distances, UNREACHABLE_M) };
+    return { durations, distances };
   }
 
   /** Rijtijden en afstanden van één vertrekpunt naar elk punt, in delen van hoogstens 2.000 punten per aanvraag. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,6 +13,7 @@ import { createApp } from "../src/server.js";
 import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
 import { applyStartRules, earliestServiceS, firstToLastMatrix, runOptimization, startClasses } from "../src/optimizer.js";
+import { until } from "./helpers.js";
 
 const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
 const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
@@ -50,6 +51,12 @@ test("config bouwt de private adressen van VROOM en OSRM", () => {
   const url = baseConfig({ VROOM_URL: "http://elders:9000/", VROOM_HOST: "genegeerd" });
   assert.equal(url.vroomUrl, "http://elders:9000");
   assert.throws(() => baseConfig({ OSRM_PORT: "99999" }), /OSRM_PORT/);
+});
+
+test("config: hoogstens 8 rekendraden, ook op een machine met veel kernen", () => {
+  const env = { ROUTING_API_KEY: KEY };
+  assert.deepEqual([1, 4, 48].map((cores) => loadConfig(env, cores).searchThreads), [1, 4, 8]);
+  assert.equal(loadConfig({ ...env, SEARCH_THREADS: "12" }, 48).searchThreads, 12);
 });
 
 test("authenticatie met Bearer en X-API-Key", () => {
@@ -136,6 +143,36 @@ test("vingerafdruk is gelijk voor identieke opdrachten", () => {
   assert.notEqual(requestFingerprint({ a: 1 }), requestFingerprint({ a: 2 }));
 });
 
+test("VROOM: een onbereikbaar adres laat de kost niet overlopen", async () => {
+  let sent = null;
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      sent = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ code: 0, routes: [], unassigned: [] }));
+    });
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  try {
+    const vroom = createVroomClient(baseConfig({ VROOM_URL: `http://127.0.0.1:${srv.address().port}` }));
+    const n = 1200;
+    // Stop 5 is onbereikbaar: 10 dagen rijden en 10.000 km, zoals de OSRM-client het invult.
+    const table = (near, far) => Array.from({ length: n + 1 }, (_, a) => Array.from({ length: n + 1 }, (_, b) => (a === b ? 0 : a === 5 || b === 5 ? far : near)));
+    const matrix = { durations: table(600, 864_000), distances: table(9000, 10_000_000), costs: table(9000, 10_000_000), startIndex: [0, 0], stopOffset: 1 };
+    const stops = Array.from({ length: n }, () => ({ serviceS: 60, parcels: 1 }));
+    const vehicles = [1, 2].map(() => ({ shiftStart: 0, shiftEnd: 86_340, capacity: null }));
+    await vroom.solve({ stops, vehicles, depot: DEPOT, end: "last_stop", options: { mode: "all_vehicles", costMode: "distance" }, matrix, explorationLevel: 1 });
+    const { costs, durations } = sent.matrices.car;
+    for (const m of [costs, durations]) assert.ok(m.reduce((s, row) => s + Math.max(...row), 0) < 2 ** 32);
+    assert.equal(costs[1][2], 9000, "gewone trajecten blijven gelijk");
+    assert.ok(durations[1][5] > 86_400, "past nog altijd in geen enkel werkvenster");
+    assert.equal(matrix.costs[1][5], 10_000_000, "de eigen tabel blijft ongewijzigd");
+  } finally {
+    srv.close();
+  }
+});
+
 test("wachtrij: dubbele opdracht wordt niet opnieuw berekend", async () => {
   let runs = 0;
   const jm = new JobManager({
@@ -150,9 +187,8 @@ test("wachtrij: dubbele opdracht wordt niet opnieuw berekend", async () => {
   const b = jm.submit(request);
   assert.equal(a.job.id, b.job.id);
   assert.equal(b.deduplicated, true);
-  await new Promise((r) => setTimeout(r, 80));
+  await until(() => jm.get(a.job.id).status === "done");
   assert.equal(runs, 1);
-  assert.equal(jm.get(a.job.id).status, "done");
   const c = jm.submit(request);
   assert.equal(c.deduplicated, true, "een klare opdracht wordt hergebruikt");
 });
@@ -173,8 +209,7 @@ test("wachtrij: mislukte opdracht mag opnieuw, annuleren werkt", async () => {
   const queued = jm.submit({ stops: [{ id: "y" }], vehicles: [{ id: "v" }] });
   assert.equal(jm.cancel(queued.job.id), true);
   assert.equal(jm.get(queued.job.id).status, "cancelled");
-  await new Promise((r) => setTimeout(r, 80));
-  assert.equal(jm.get(first.job.id).status, "failed");
+  await until(() => jm.get(first.job.id).status === "failed");
   const again = jm.submit({ stops: [{ id: "x" }], vehicles: [{ id: "v" }] });
   assert.equal(again.deduplicated, false);
 });
@@ -185,7 +220,9 @@ test("opdrachten blijven bewaard na een herstart", async () => {
     const jm = new JobManager({ dataDir: dir, runner: async () => ({ summary: { ok: 1 }, routes: [], unassigned: [] }) });
     await jm.init();
     const { job } = jm.submit({ stops: [{ id: "a" }], vehicles: [{ id: "v" }] });
-    await new Promise((r) => setTimeout(r, 50));
+    // Klaar in het geheugen is nog niet klaar op schijf.
+    const file = path.join(dir, "jobs", `${job.id}.json`);
+    await until(async () => JSON.parse(await readFile(file, "utf8").catch(() => "{}")).status === "done");
     const jm2 = new JobManager({ dataDir: dir, runner: async () => ({}) });
     await jm2.init();
     assert.equal(jm2.get(job.id).status, "done");
