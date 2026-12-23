@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { evaluate, makeRng, SEARCH_DEFAULTS } from "./search.js";
+import { evaluate, fitsAlone, makeRng, SEARCH_DEFAULTS } from "./search.js";
 
 // Verdeelt de zoektocht over rekendraden en brengt de resultaten samen.
 //
@@ -54,13 +54,39 @@ class Thread {
 }
 
 /**
+ * Zoveel werk kan elke wagen hoogstens aan: haar rit nu, gedeeld door hoe vol ze zit. Alleen voor wagens met een kortere
+ * werkdag of minder laadruimte dan een andere wagen. Kan er bij gelijke wagens niets meer bij, dan ligt dat aan de rit.
+ */
+function mostWork(problem, routes, e) {
+  const { S, N, load, cap, maxWork, maxEnd } = problem;
+  const day = routes.map((_, r) => Math.min(maxWork[r], maxEnd[r]));
+  const longest = Math.max(...day);
+  const roomiest = load ? Math.max(...cap) : 0;
+  return e.routes.map((route, r) => {
+    if (day[r] === longest && (!load || cap[r] === roomiest)) return Infinity;
+    if (route.stops) return route.balance / Math.max(1e-9, Math.min(1, Math.max(day[r] > 0 ? route.work / day[r] : 1, load ? route.load / cap[r] : 0)));
+    for (let x = S; x < N; x++) if (fitsAlone(problem, x, r)) return day[r];
+    return 0;
+  });
+}
+
+/**
  * Gewenste werktijd per rit: het gemiddelde van deze oplossing, met een speling naar beneden en naar boven.
  * useAll: elke wagen moet rijden, dus het gemiddelde telt ook lege wagens mee (hoogstens zoveel als er stops zijn).
+ * Een wagen met een korte werkdag of weinig laadruimte telt mee voor wat ze aankan, en de andere verdelen de rest. Anders lag
+ * de band voor hen te laag en maakte het niet meer uit wie van hen het meeste werk kreeg.
  */
 export function bandAround(problem, routes, { tolerance, weight, low = weight, empty, useAll }) {
   const e = evaluate(problem, routes, null);
-  const used = useAll ? Math.min(problem.V, problem.N - problem.S) : e.routes.filter((r) => r.stops).length;
-  const average = e.routes.reduce((s, r) => s + (r.stops ? r.balance : 0), 0) / Math.max(1, used);
+  const most = mostWork(problem, routes, e).filter((_, r) => useAll || routes[r].length);
+  let left = e.routes.reduce((s, r) => s + r.balance, 0);
+  let count = Math.max(1, Math.min(most.length, problem.N - problem.S));
+  for (const m of most.sort((a, b) => a - b).slice(-count)) {
+    if (count === 1 || m * count >= left) break;
+    left -= m;
+    count--;
+  }
+  const average = left / count;
   // Hoe groot de speling ook is, een rit telt minstens een halve gemiddelde dag. Zonder speling (null) is er geen bovengrens.
   const lo = average * (1 - Math.min(0.5, tolerance ?? 0.5));
   const hi = tolerance === null ? Infinity : average * (1 + tolerance);

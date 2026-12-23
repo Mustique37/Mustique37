@@ -1,5 +1,5 @@
 import { improve, shortestOrders } from "./improve.js";
-import { buildProblem, evaluate, Search } from "./search.js";
+import { buildProblem, evaluate, fitsAlone, Search } from "./search.js";
 
 // Verbetert de oplossing van VROOM voor één zone met de eigen zoekmotor.
 // De balans telt hier op werktijd (rijden en leveren), niet op het aantal stops: een rit met weinig stops ver weg kan
@@ -190,22 +190,17 @@ function fewestMeters(table, N, from) {
  * Aantal stops dat zelfs als enige stop in geen enkele wagen past. De tabel geeft de km van de snelste weg: langs een andere
  * stop kan het met minder km, dus voor de km-grens telt de kortste weg.
  */
-export function hopeless({ S, N, V, start, closed, time, dist, distT, service, load, cap, maxStops, maxDist, maxDrive, maxWork, maxEnd, lead }) {
+export function hopeless(problem) {
+  const { S, N, V, start, closed, dist, distT, maxDist } = problem;
+  // De kortste weg is veel rekenwerk per vertrekpunt: alleen als het rechtstreeks met te veel km is.
+  const found = [new Map(), new Map()];
+  const shortest = (way, from) => found[way].get(from) ?? found[way].set(from, fewestMeters(way ? distT : dist, N, from)).get(from);
+  const nearEnough = (x, from, limit) =>
+    !dist || dist[from * N + x] + (closed ? dist[x * N + from] : 0) <= limit || shortest(0, from)[x] + (closed ? shortest(1, from)[x] : 0) <= limit;
   let count = 0;
-  const from = [...new Set(start)];
-  const there = new Map(dist ? from.map((s) => [s, fewestMeters(dist, N, s)]) : []);
-  const home = new Map(dist && closed ? from.map((s) => [s, fewestMeters(distT, N, s)]) : []);
   for (let x = S; x < N; x++) {
     let fits = false;
-    for (let r = 0; r < V && !fits; r++) {
-      const out = start[r] * N + x;
-      const back = x * N + start[r];
-      const drive = time[out] + (closed ? time[back] : 0);
-      const work = drive + service[x];
-      fits =
-        maxStops[r] >= 1 && drive <= maxDrive[r] && work <= maxWork[r] && (!lead || work + lead[x] <= maxEnd[r]) &&
-        (!dist || there.get(start[r])[x] + (closed ? home.get(start[r])[x] : 0) <= maxDist[r]) && (!load || load[x] <= cap[r]);
-    }
+    for (let r = 0; r < V && !fits; r++) fits = fitsAlone(problem, x, r) && nearEnough(x, start[r], maxDist[r]);
     if (!fits) count++;
   }
   return count;
@@ -289,7 +284,8 @@ export async function refineZone(p) {
   if (signal?.aborted) return null;
   const { routes } = start;
   const used = routes.map((_, r) => r).filter((r) => routes[r].length);
-  const everyone = !few || used.length === 0;
+  // Vond een stop die wel ergens past nog geen plaats, dan mag er ook bij zo weinig mogelijk ritten een wagen bij.
+  const everyone = !few || used.length === 0 || start.missing > target;
   const res = await improve(problem, {
     ...common,
     warm: used.length ? routes : null,

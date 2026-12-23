@@ -875,3 +875,10 @@ export function evaluate(p, routes, band = p.band) {
   const missing = N - S - placed;
   return { total: total + missing * p.lost, cost: per.reduce((s, x) => s + x.cost, 0), missing, double, ok: double === 0 && per.every((x) => x.ok), routes: per };
 }
+
+/** Past stop x als enige stop in wagen r? Zonder de km: langs een andere stop kan het met minder km dan rechtstreeks. */
+export function fitsAlone({ N, start, closed, time, service, load, cap, maxStops, maxDrive, maxWork, maxEnd, lead }, x, r) {
+  const drive = time[start[r] * N + x] + (closed ? time[x * N + start[r]] : 0);
+  const work = drive + service[x];
+  return maxStops[r] >= 1 && drive <= maxDrive[r] && work <= maxWork[r] && (!lead || work + lead[x] <= maxEnd[r]) && (!load || load[x] <= cap[r]);
+}

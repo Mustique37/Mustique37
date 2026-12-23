@@ -1,5 +1,6 @@
 import { planClusters } from "./cluster.js";
 import { UpstreamError } from "./http.js";
+import { createTimeline, EXPECTED } from "./progress.js";
 import { MARGIN_S, refineZone, searchBudgetMs, searchObstacle } from "./refine.js";
 
 // Met drie tabellen (rijtijd, afstand, kost) past een grotere zone niet meer in de aanvraag aan VROOM.
@@ -162,7 +163,10 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   const started = Date.now();
   const { stops, vehicles, depot, end, options } = request;
 
-  onProgress({ phase: "clustering", percent: 2, message: "Geografische zones berekenen" });
+  const timeline = createTimeline(onProgress);
+  // Hoeveel zones het worden, is nog niet bekend: reken voorlopig op één zone met alle stops.
+  timeline.plan([["zones", EXPECTED.zones], ["de rest", EXPECTED.table(stops.length) + EXPECTED.start(stops.length) + searchBudgetMs(options, stops.length, stops.length, vehicles.length)]]);
+  timeline.step("zones", { phase: "clustering", message: "Geografische zones berekenen" });
   // Bij kost op km krijgt VROOM een eigen kostentabel. Met een km-grens erbij zijn dat drie tabellen, en die moeten
   // binnen de maximale aanvraaggrootte van VROOM blijven.
   const distanceCost = options.costMode === "distance";
@@ -201,20 +205,30 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   // Antwoordt VROOM niet, dan wachten de volgende zones daar niet opnieuw op.
   let silent = false;
   const leftS = () => Math.max(10, Math.round((started + TOTAL_MS - Date.now()) / 1000));
+  const fullMs = (count) => Math.min(EXPECTED.full(count), (options.timeLimitS ?? Infinity) * 1000, leftS() * 1000);
+  // Alles wat nog komt, met de verwachte duur: zo klopt het percentage van bij het begin.
+  timeline.plan([
+    ...clusters.flatMap((c, n) => {
+      const size = c.stopIdx.length;
+      const own = !searchObstacle({ stops: c.stopIdx.map((i) => stops[i]), vehicles: c.vehicleIdx.map((i) => vehicles[i]), options, config });
+      return [
+        ...(useMatrix || own ? [[`tabel ${n}`, EXPECTED.table(size)]] : []),
+        ...(own ? [[`start ${n}`, EXPECTED.start(size)], [`zoeken ${n}`, searchBudgetMs(options, size, stops.length, c.vehicleIdx.length) * 1.03]] : [[`volledig ${n}`, fullMs(size)]]),
+      ];
+    }),
+    ["afstanden", EXPECTED.roads(Math.min(vehicles.length, stops.length))],
+  ]);
   for (const [n, cluster] of clusters.entries()) {
-    onProgress({
-      phase: "optimalisatie",
-      percent: 5 + Math.round((80 * n) / clusters.length),
-      done: n,
-      total: clusters.length,
-      message: `Zone ${n + 1} van ${clusters.length} optimaliseren`,
-    });
+    const zone = { phase: "optimalisatie", done: n, total: clusters.length };
+    const named = clusters.length > 1 ? `Zone ${n + 1} van ${clusters.length}: ` : "";
+    const say = (text) => (named ? `${named}${text}` : `${text[0].toUpperCase()}${text.slice(1)}`);
     const cStops = cluster.stopIdx.map((i) => solveStops[i]);
     const cVehicles = cluster.vehicleIdx.map((i) => vehicles[i]);
     const ownStops = cluster.stopIdx.map((i) => stops[i]);
     let obstacle = searchObstacle({ stops: ownStops, vehicles: cVehicles, options, config });
     let table;
     if (useMatrix || !obstacle) {
+      timeline.step(`tabel ${n}`, { ...zone, message: say(`afstanden tussen ${thousands(cStops.length)} stops berekenen`) });
       try {
         table = await firstToLastMatrix(osrm, cVehicles, cStops, signal, { zeroDepot, depotWeight });
       } catch (err) {
@@ -245,6 +259,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     };
     // Een extra poging om de oplossing beter te maken. Lukt ze niet, dan blijft de oplossing die er al is.
     const extra = async (zoneVehicles, zoneOptions) => {
+      timeline.step(`extra ${n}`, { ...zone, message: say("ritten opnieuw berekenen") }, fullMs(cStops.length));
       try {
         return await solveZone(zoneVehicles, zoneOptions);
       } catch (err) {
@@ -266,6 +281,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       // storing daar kost zo geen planning.
       let warm = { routes: [], unassignedIdx: cStops.map((_, i) => i) };
       if (!silent) {
+        timeline.step(`start ${n}`, { ...zone, message: say("eerste ritten maken") });
         try {
           warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2), true);
         } catch (err) {
@@ -274,15 +290,10 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
           log?.warn("geen vertrekpunt van VROOM", { zone: n + 1, reason: err.code ?? err.name });
         }
       }
+      timeline.step(`zoeken ${n}`, { ...zone, message: say("ritten verbeteren") });
       try {
-        solution = await refine(warm, ms, ({ done, total, cost }) =>
-          onProgress({
-            phase: "optimalisatie",
-            percent: 5 + Math.round((80 * (n + done / total)) / clusters.length),
-            done: n,
-            total: clusters.length,
-            message: `Zone ${n + 1} van ${clusters.length} verbeteren: ${distanceCost ? `${thousands(cost / 1000)} km` : `${thousands(cost / 3600)} uur rijden`}`,
-          }),
+        solution = await refine(warm, ms, ({ cost }) =>
+          timeline.note({ message: say(`ritten verbeteren, nu ${distanceCost ? `${thousands(cost / 1000)} km` : `${thousands(cost / 3600)} uur rijden`}`) }),
         );
       } catch (err) {
         // Een fout in de eigen zoekmotor kost nooit een planning: VROOM rekent het dan volledig uit.
@@ -298,6 +309,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     // Zonder oplossing van de zoekmotor rekent VROOM volledig. Anders is de zone klaar: de zoekmotor bewaakt alle grenzen en de
     // verdeling van het werk zelf.
     if (!solution) {
+      timeline.skip(`start ${n}`, `zoeken ${n}`);
+      timeline.step(`volledig ${n}`, { ...zone, message: say("ritten berekenen") }, fullMs(cStops.length));
       try {
         if (options.maxRouteDurationS && options.earlyStart?.length) {
           // Twee stappen: eerst bepalen welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn
@@ -349,7 +362,9 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       let next = null;
       if (solution.search && turn <= 3) {
         const before = solution.search;
-        next = await refine(solution, Math.min(20_000, Math.max(1000, ms * 0.15))).catch(() => null);
+        const again = Math.min(20_000, Math.max(1000, ms * 0.15));
+        timeline.step(`grens ${n}`, { ...zone, message: say("ritten binnen de km-grens brengen") }, again * 1.03);
+        next = await refine(solution, again).catch(() => null);
         if (signal?.aborted) throw new UpstreamError("search", "Opdracht geannuleerd", { code: "cancelled" });
         if (next) next.search = { ...before, ms: before.ms + next.search.ms, iterations: before.iterations + next.search.iterations };
       } else if (!solution.search && table && turn === 1) next = await extra(finalVehicles, chosen);
@@ -395,14 +410,9 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
 
   // Echte wegafstanden per route, inclusief eerste tot laatste stop.
   const resultRoutes = [];
+  timeline.step("afstanden", { phase: "afstanden", done: 0, total: routes.length, message: "Km en rijtijd per rit" }, EXPECTED.roads(routes.length));
   for (const [n, r] of routes.entries()) {
-    onProgress({
-      phase: "afstanden",
-      percent: 85 + Math.round((14 * n) / Math.max(1, routes.length)),
-      done: n,
-      total: routes.length,
-      message: `Afstanden route ${n + 1} van ${routes.length}`,
-    });
+    timeline.note({ done: n, message: `Km en rijtijd van rit ${n + 1} van ${routes.length}` });
     const routeStops = r.stopIdx.map((i) => stops[i]);
     const road = await roadOf(r.vehicle, routeStops);
     const legs = road.legs;
@@ -473,6 +483,6 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     balanceRelaxed: balanceRelaxedZones,
     computeMs: Date.now() - started,
   };
-  onProgress({ phase: "klaar", percent: 100, message: "Planning klaar" });
+  timeline.done({ phase: "klaar", message: "Planning klaar" });
   return { summary, routes: resultRoutes, unassigned };
 }

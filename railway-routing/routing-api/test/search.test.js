@@ -167,6 +167,53 @@ test("een onbereikbaar adres of een krappe dag maakt de ritten van de andere sto
   assert.ok(b.evaluation.cost < a.evaluation.cost * 1.03, `${b.evaluation.cost} tegen ${a.evaluation.cost}`);
 });
 
+test("band: een wagen met een korte dag of weinig laadruimte telt mee voor wat ze aankan, de andere verdelen de rest", () => {
+  // 40 stops van 100 s zonder rijtijd, samen 4000 s werk voor vier wagens.
+  const zero = Array.from({ length: 41 }, () => new Array(41).fill(0));
+  const service = [0, ...new Array(40).fill(100)];
+  const routes = (...sizes) => {
+    let next = 1;
+    return sizes.map((k) => Array.from({ length: k }, () => next++));
+  };
+  const average = (list, limits, useAll = true) =>
+    Math.round(bandAround(buildProblem({ V: 4, cost: zero, time: zero, service, ...limits }), list, { tolerance: 0, weight: 40, useAll }).lo);
+  const load = [0, ...new Array(40).fill(1)];
+  const [day, room] = [(d) => ({ maxWork: [9000, 9000, 9000, d] }), (c) => ({ load, cap: [99, 99, 99, c] })];
+  assert.equal(average(routes(20, 10, 5, 5), {}), 1000);
+  assert.equal(average(routes(20, 10, 5, 5), { maxWork: 2000 }), 1000, "gelijke wagens, ook als er één vol zit");
+  for (const limits of [day(500), room(5)]) {
+    assert.equal(average(routes(20, 10, 5, 5), limits), 1167, "vol met 500 s: de drie andere verdelen 3500 s");
+    assert.equal(average(routes(20, 10, 8, 2), limits), 1167, "ook als ze nog niet vol zit");
+  }
+  assert.equal(average(routes(20, 10, 8, 2), day(2000)), 1000, "korter, maar lang genoeg voor een gemiddelde dag");
+  assert.equal(average(routes(20, 10, 10, 0), day(500)), 1167, "leeg, maar er past wel iets in");
+  assert.equal(average(routes(20, 10, 10, 0), day(50)), 1333, "er past geen enkele stop in");
+  assert.equal(average(routes(20, 20, 0, 0), day(500), false), 2000, "zonder useAll tellen lege wagens niet mee");
+  // Een stop op het vertrekpunt zonder levertijd past zelfs in een werkdag van nul uur.
+  const none = { service: [0, 0, ...new Array(39).fill(100)], ...day(0) };
+  assert.equal(average([Array.from({ length: 13 }, (_, i) => i + 2), Array.from({ length: 13 }, (_, i) => i + 15), Array.from({ length: 13 }, (_, i) => i + 28), [1]], none), 1300);
+});
+
+test("volle en kleine wagens samen: de volle wagens krijgen evenveel werk", async () => {
+  // Vier wagens zonder grens en vier kleine: 5 stops laadruimte, of een dag van drie uur.
+  for (const [n, seed, limits] of [
+    [120, 21, { load: true, cap: [100, 100, 100, 100, 5, 5, 5, 5] }],
+    [120, 22, { load: true, cap: [100, 100, 100, 100, 5, 5, 5, 5] }],
+    [150, 21, { maxWork: [50_000, 50_000, 50_000, 50_000, 10_800, 10_800, 10_800, 10_800] }],
+  ]) {
+    const stops = townStops(n, seed);
+    const { durations, distances } = await fakeOsrm.table([DEPOT, ...stops]);
+    const problem = buildProblem({
+      V: 8, cost: distances, time: durations, service: [0, ...stops.map(() => 300)], ...limits, ...(limits.load && { load: [0, ...stops.map(() => 1)] }),
+    });
+    const balance = { tolerance: 0.1, weight: 40, low: 12, empty: 1_000_000, useAll: true };
+    const { evaluation } = await improve(problem, { threads: 2, groups: 1, iterations: 16_000, epochs: 16, seed: seed - 20, balance });
+    assert.equal(evaluation.missing, 0);
+    const work = evaluation.routes.slice(0, 4).map((r) => r.balance);
+    assert.ok(Math.max(...work) < Math.min(...work) * 1.35, work.map((w) => (w / 3600).toFixed(1)).join(" "));
+  }
+});
+
 test("band en groepen: gemiddelde werktijd met speling, elke wagen in precies één groep", async () => {
   const stops = townStops(40);
   const { durations, distances } = await fakeOsrm.table([DEPOT, ...stops]);

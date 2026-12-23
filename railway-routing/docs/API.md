@@ -87,7 +87,7 @@ Stuur alleen coördinaten, aantallen en een eigen id per stop. Namen, adressen, 
 | `options.maxFirstToLastKm` | nee | Maximum aantal km van de eerste tot de laatste stop, bijvoorbeeld 193. De rit van en naar het vertrekpunt telt niet mee voor deze grens, maar de rijtijd ervan telt wel mee in het werkvenster. Met deze optie geldt `maxDistanceKm` niet |
 | `options.strategy` | nee | `global` (standaard): alle stops samen. `regions`: eerst één regio per wagen, daarna de beste rit per regio. `groups`: routes blijven binnen de `group` van de stops, bijvoorbeeld per provincie, met minstens één wagen per groep |
 | `options.maxDrivingTimeS` | nee | Maximale rijtijd per wagen in seconden, zonder stoptijd |
-| `options.balanceTolerance` | nee | Gewenste afwijking van de gemiddelde **werktijd** per route bij `all_vehicles`: rijden plus leveren, niet het aantal stops. Een rit met weinig stops ver weg kan even lang duren als een rit met veel stops dichtbij. Standaard 0,1: elke rit tussen 10 procent onder en 10 procent boven het gemiddelde. Meer speling geeft minder km. Een chauffeur krijgt liefst minstens een halve gemiddelde dag, ook bij meer dan 0,5. `null` = geen bovengrens. De balans is een voorkeur: er blijft nooit een stop over door de balans. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
+| `options.balanceTolerance` | nee | Gewenste afwijking van de gemiddelde **werktijd** per route bij `all_vehicles`: rijden plus leveren, niet het aantal stops. Een rit met weinig stops ver weg kan even lang duren als een rit met veel stops dichtbij. Standaard 0,1: elke rit tussen 10 procent onder en 10 procent boven het gemiddelde. Meer speling geeft minder km. Een chauffeur krijgt liefst minstens een halve gemiddelde dag, ook bij meer dan 0,5. Kan een wagen minder aan, door een kortere werkdag of minder laadruimte dan de andere, dan verdelen de andere wagens de rest gelijk. `null` = geen bovengrens. De balans is een voorkeur: er blijft nooit een stop over door de balans. Een ingevuld `maxStopsPerRoute` blijft wel een harde grens |
 | `options.balanceServiceS` | nee | Voor de verdeling telt elke stop minstens zoveel seconden, ook als `serviceS` korter of 0 is. Standaard 300. De aankomsttijden volgen altijd `serviceS` |
 | `options.explorationLevel` | nee | 0 tot 5. Hoger zoekt langer naar kortere routes. De eigen zoekmotor rekent dan bij 550 stops ongeveer 20 seconden (0 tot 2), 60 seconden (3 en 4) of 165 seconden (5), en nooit langer dan 5 minuten voor de hele opdracht |
 | `options.searchTimeS` | nee | Zelf gekozen rekentijd van de eigen zoekmotor voor de hele opdracht, 0 tot 600 seconden. `0` = alleen VROOM |
@@ -162,10 +162,20 @@ Vraag elke 2 tot 5 seconden op tot `status` gelijk is aan `done`, `failed` of `c
 | `status` | Betekenis |
 |---|---|
 | `queued` | Wacht op zijn beurt. `queuePosition` geeft de plaats |
-| `running` | Wordt berekend. `progress.phase` is `clustering`, `optimalisatie`, `afstanden` of `klaar`; `progress.percent` loopt van 0 tot 100 |
+| `running` | Wordt berekend. `progress` zegt hoever, zie hieronder |
 | `done` | Klaar, `result` is ingevuld |
 | `failed` | Mislukt, `error.code` en `error.message` zeggen waarom |
 | `cancelled` | Geannuleerd |
+
+### Voortgang
+
+```json
+{ "phase": "optimalisatie", "message": "Ritten verbeteren, nu 4.500 km", "percent": 62, "remainingS": 97, "done": 0, "total": 1 }
+```
+
+- `percent` is het deel van de rekentijd dat voorbij is, van 0 tot 99 en 100 als de planning klaar is. De API berekent het bij elke aanvraag opnieuw, dus het loopt ook door tijdens een stap die zelf niets meldt. Het gaat nooit achteruit.
+- `remainingS` is het aantal seconden dat het naar verwachting nog duurt. Het is een schatting: de zoektijd ligt vast, de tijd voor de afstanden en de eerste ritten hangt af van het aantal stops en van de server.
+- `message` is een volledige tekst voor de gebruiker. `phase` is `clustering`, `optimalisatie`, `afstanden` of `klaar`.
 
 Een opdracht blijft 24 uur bewaard. Daarna, of na een herstart zonder volume, geeft de API `404`: dien de opdracht dan opnieuw in. Stopt de dienst gewoon tijdens de berekening, zoals bij een nieuwe versie, dan staat de opdracht daarna op `cancelled`. Na een crash is dat `failed` met code `interrupted`. Ook dat blijft alleen bewaard met een volume.
 

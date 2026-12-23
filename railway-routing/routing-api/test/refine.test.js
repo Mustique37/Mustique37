@@ -99,7 +99,7 @@ test("verdeling op werktijd: ook met 0 minuten per stop krijgt niemand veel meer
   const average = work.reduce((s, v) => s + v, 0) / 6;
   assert.ok(Math.max(...work) <= average * 1.25 && Math.min(...work) >= average * 0.75, work.map((w) => Math.round(w / 60)).join(" "));
   assert.ok(result.summary.searchIterations > 0 && result.summary.longestRouteS >= result.summary.shortestRouteS);
-  assert.ok(progress.some((p) => /Zone 1 van 1 verbeteren: [\d.]+ km/.test(p.message)));
+  assert.ok(progress.some((p) => /^Ritten verbeteren, nu [\d.]+ km$/.test(p.message)));
   assert.ok(progress.every((p, i) => i === 0 || p.percent >= progress[i - 1].percent), "de voortgang gaat nooit achteruit");
 });
 
@@ -250,8 +250,10 @@ test("lukt de zoekmotor niet, dan rekent VROOM het volledig uit", async () => {
   ];
   for (const [name, osrm, conf, levels] of cases) {
     const calls = [];
-    const result = await runOptimization(req, { vroom: poorVroom(calls), osrm, config: conf, log });
+    const seen = [];
+    const result = await runOptimization(req, { vroom: poorVroom(calls), osrm, config: conf, log, onProgress: (p) => seen.push(p) });
     assert.equal(result.summary.engine, "vroom", name);
+    assert.ok(seen.find((p) => p.message === "Ritten berekenen").remainingS <= 2, "zonder de tijd van de zoekmotor die niet meer komt");
     assert.equal(result.summary.assigned, 10, name);
     assert.deepEqual(calls.map((c) => c.explorationLevel), levels, name);
     assert.deepEqual(calls.map((c) => c.tables), levels.map(() => osrm !== noTable), "VROOM krijgt de tabellen mee als ze er zijn");
@@ -373,8 +375,10 @@ test("de km-grens geldt op de echte weg, ook als de tabel van OSRM een korter tr
   for (const costMode of ["distance", "time"]) {
     const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops, options: { mode: "max_vehicles", costMode, maxFirstToLastKm: 30, searchTimeS: 1 } }, config);
     const lines = [];
-    const result = await runOptimization(req, { vroom: poorVroom(), osrm, config, log: { info: (m) => lines.push(m), warn: (m) => lines.push(m) } });
+    const seen = [];
+    const result = await runOptimization(req, { vroom: poorVroom(), osrm, config, log: { info: (m) => lines.push(m), warn: (m) => lines.push(m) }, onProgress: (p) => seen.push(p) });
     assert.equal(result.summary.assigned, 4);
+    assert.ok(seen.some((p) => p.message === "Ritten binnen de km-grens brengen" && p.remainingS >= 1), "de extra ronde staat in de voortgang");
     assert.ok(result.routes.every((r) => r.firstToLastM <= 30_000), result.routes.map((r) => r.firstToLastM).join(" "));
     assert.ok(lines.some((l) => l.startsWith("rit boven de km-grens")), lines.join(", "));
   }
@@ -406,6 +410,16 @@ test("een stop is pas kansloos als ook de weg langs andere stops te lang is", ()
   const count = (maxDist, closed) => hopeless(buildProblem({ V: 2, closed, cost: km, time: km, dist: km, service: [0, 0, 0], maxDist, maxWork: 1000 }));
   assert.deepEqual([139, 140, 150].map((limit) => count(limit, false)), [1, 0, 0]);
   assert.deepEqual([159, 160, 239, 240].map((limit) => count(limit, true)), [2, 1, 1, 0]);
+
+  // Die omweg zoeken kost veel rekenwerk per vertrekpunt en legt de hele dienst stil: alleen als het rechtstreeks te ver is.
+  const spots = Array.from({ length: 60 }, (_, i) => [i % 8, Math.floor(i / 8)]);
+  const grid = spots.map((a) => spots.map((b) => 10 * (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]))));
+  const own = Array.from({ length: 20 }, (_, r) => r);
+  const p = buildProblem({ S: 20, V: 20, start: own, cost: grid, time: grid, dist: grid, service: new Array(60).fill(0), maxDist: 150, maxWork: 1000 });
+  let reads = 0;
+  const counted = (table) => new Proxy(table, { get: (t, k) => (reads++, t[k]) });
+  assert.equal(hopeless({ ...p, dist: counted(p.dist), distT: counted(p.distT) }), 0);
+  assert.ok(reads <= 40 * 20, `${reads} keer in de tabel gekeken voor 40 stops`);
 });
 
 test("valt VROOM uit, dan maakt de zoekmotor de planning van nul", async () => {
