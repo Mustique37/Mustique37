@@ -1,0 +1,277 @@
+import { Worker } from "node:worker_threads";
+import { evaluate, makeRng } from "./search.js";
+
+// Verdeelt de zoektocht over rekendraden en brengt de resultaten samen.
+//
+// Een ploeg is één oplossing die afkoelt. Met `groups` groter dan 1 werken meerdere draden tegelijk aan dezelfde
+// oplossing: elke ronde gaan de ritten in groepen naast elkaar liggende ritten uiteen, elke draad verbetert zijn groep en
+// daarna komen de groepen weer samen. De indeling verandert elke ronde, zodat elke grens tussen ritten aan bod komt.
+
+const WORKER = new URL("./search-worker.js", import.meta.url);
+
+/** Een rekendraad met één taak tegelijk. Een draad die uitvalt, geeft null terug en doet niet meer mee. */
+class Thread {
+  constructor(problem, seed, params) {
+    this.dead = false;
+    this.pending = null;
+    this.worker = new Worker(WORKER, { workerData: { problem, seed, params } });
+    const fail = () => {
+      this.dead = true;
+      this.pending?.(null);
+      this.pending = null;
+    };
+    this.worker.on("error", fail);
+    this.worker.on("exit", fail);
+    this.worker.on("message", (m) => {
+      const done = this.pending;
+      this.pending = null;
+      done?.(m);
+    });
+  }
+
+  run(task) {
+    if (this.dead) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      this.pending = resolve;
+      this.worker.postMessage(task);
+    });
+  }
+
+  stop() {
+    return this.worker.terminate();
+  }
+}
+
+/**
+ * Gewenste werktijd per rit: het gemiddelde van deze oplossing, met een speling naar beneden en naar boven.
+ * useAll: elke wagen moet rijden, dus het gemiddelde telt ook lege wagens mee (hoogstens zoveel als er stops zijn).
+ */
+export function bandAround(problem, routes, { tolerance, weight, useAll }) {
+  const e = evaluate(problem, routes, null);
+  const used = useAll ? Math.min(problem.V, problem.N - problem.S) : e.routes.filter((r) => r.stops).length;
+  const average = e.routes.reduce((s, r) => s + (r.stops ? r.balance : 0), 0) / Math.max(1, used);
+  // Zonder speling (null): iedereen rijdt minstens een halve gemiddelde dag, en er is geen bovengrens.
+  const lo = average * (tolerance === null ? 0.5 : 1 - tolerance);
+  const hi = tolerance === null ? Infinity : average * (1 + tolerance);
+  return { lo: Math.max(0, lo), hi, weight, useAll };
+}
+
+/** Hoe sterk ritten aan elkaar grenzen: het aantal buurparen tussen twee ritten. */
+function routeLinks(problem, routes) {
+  const { nbr, nk, N, V } = problem;
+  const routeOf = new Int32Array(N).fill(-1);
+  routes.forEach((list, r) => list.forEach((x) => (routeOf[x] = r)));
+  const links = new Float64Array(V * V);
+  const k = Math.min(12, nk);
+  for (let r = 0; r < V; r++) {
+    for (const x of routes[r]) {
+      for (let j = 0; j < k; j++) {
+        const q = routeOf[nbr[x * nk + j]];
+        if (q >= 0 && q !== r) {
+          links[r * V + q] += 1;
+          links[q * V + r] += 1;
+        }
+      }
+    }
+  }
+  return links;
+}
+
+/** Deel de wagens in groepen ritten die aan elkaar grenzen, telkens vanaf een willekeurige rit. */
+export function splitVehicles(problem, routes, vehicles, groups, rng) {
+  const { V } = problem;
+  const links = routeLinks(problem, routes);
+  const left = new Set(vehicles);
+  const out = [];
+  for (let g = 0; g < groups && left.size; g++) {
+    const size = Math.ceil(left.size / (groups - g));
+    const pool = [...left];
+    const first = pool[Math.floor(rng() * pool.length)];
+    const group = [first];
+    left.delete(first);
+    while (group.length < size) {
+      let best = -1;
+      let bestScore = -1;
+      for (const q of left) {
+        let s = 0;
+        for (const r of group) s += links[r * V + q];
+        // Een beetje toeval: zo komen ook andere combinaties van ritten samen.
+        const score = (s + 0.5) * (0.5 + rng());
+        if (score > bestScore) {
+          bestScore = score;
+          best = q;
+        }
+      }
+      group.push(best);
+      left.delete(best);
+    }
+    out.push(group);
+  }
+  return out;
+}
+
+/** De ritten en losse stops van een oplossing als taken, één per groep wagens. */
+function tasksOf(problem, routes, absent, vehicles, groups, rng) {
+  const placed = routes.reduce((s, l) => s + l.length, 0);
+  // Een oplossing die nog niet staat, valt niet te verdelen: dan zoekt elke draad op alles en telt de beste.
+  if (groups <= 1 || absent.length * 5 > placed) {
+    return Array.from({ length: Math.max(1, groups) }, () => ({ vehicles, stops: null, routes, whole: true }));
+  }
+  const parts = splitVehicles(problem, routes, vehicles, groups, rng).map((part) => ({
+    vehicles: part,
+    stops: part.flatMap((r) => routes[r]),
+    routes,
+    whole: false,
+  }));
+  if (absent.length) {
+    // Een losse stop gaat naar de groep met de meeste dichte buren.
+    const groupOf = new Int32Array(problem.N).fill(-1);
+    parts.forEach((p, g) => p.stops.forEach((x) => (groupOf[x] = g)));
+    for (const x of absent) {
+      const votes = new Float64Array(parts.length);
+      for (let j = 0; j < problem.nk && j < 30; j++) {
+        const g = groupOf[problem.nbr[x * problem.nk + j]];
+        if (g >= 0) votes[g] += (1 + rng()) / (j + 1);
+      }
+      parts[votes.indexOf(Math.max(...votes))].stops.push(x);
+    }
+  }
+  return parts;
+}
+
+const absentOf = (problem, routes) => {
+  const seen = new Uint8Array(problem.N);
+  for (const list of routes) for (const x of list) seen[x] = 1;
+  const out = [];
+  for (let x = problem.S; x < problem.N; x++) if (!seen[x]) out.push(x);
+  return out;
+};
+
+/** Gemiddelde kost per stop: de maat voor de temperatuur, zodat ze past bij km of seconden, stad of platteland. */
+function costPerStop(problem, warm) {
+  const n = Math.max(1, problem.N - problem.S);
+  if (warm && absentOf(problem, warm).length === 0) {
+    const c = evaluate(problem, warm, null).cost / n;
+    if (c > 0) return c;
+  }
+  let s = 0;
+  const m = Math.min(4, problem.nk);
+  for (let x = problem.S; x < problem.N; x++) for (let j = 0; j < m; j++) s += problem.cost[x * problem.N + problem.nbr[x * problem.nk + j]];
+  return Math.max(1, (2 * s) / Math.max(1, m * n));
+}
+
+/**
+ * Verbeter een oplossing met meerdere rekendraden.
+ * @param {object} problem uit buildProblem
+ * @param {object} o
+ * @param {number[][]} [o.warm]     ritten per wagen om van te vertrekken
+ * @param {number[]} [o.vehicles]   alleen deze wagens gebruiken
+ * @param {number} [o.ms]           rekentijd; of o.iterations stappen per draad
+ * @param {number} [o.threads]      aantal rekendraden
+ * @param {number} [o.groups]       draden per ploeg
+ * @param {object} [o.balance]      { tolerance, weight, useAll }: band rond de gemiddelde werktijd
+ * @param {Function} [o.stopWhen]   stop zodra de beste oplossing hieraan voldoet
+ * @returns {Promise<null|{routes:number[][], evaluation:object, band:object, iterations:number, epochs:number, trace:number[]}>}
+ */
+export async function improve(problem, o = {}) {
+  const { warm = null, ms = 60_000, iterations = null, threads = 4, seed = 1, params = {}, balance = null, stopWhen = null, signal, onProgress } = o;
+  if (signal?.aborted) return null;
+  const vehicles = o.vehicles ?? Array.from({ length: problem.V }, (_, r) => r);
+  const groups = Math.max(1, Math.min(o.groups ?? threads, threads, Math.floor(vehicles.length / 2) || 1));
+  const teams = Math.max(1, Math.floor(threads / groups));
+  const epochs = o.epochs ?? Math.max(8, Math.min(240, Math.round((ms ?? 60_000) / 400)));
+  const polish = o.polish ?? 0.04;
+  const rng = makeRng(seed * 7919 + 13);
+  const empty = () => Array.from({ length: problem.V }, () => []);
+
+  let band = balance ? (warm ? bandAround(problem, warm, balance) : null) : problem.band;
+  const state = Array.from({ length: teams }, (_, t) => ({
+    // De eerste ploeg vertrekt van de gegeven oplossing, de tweede van nul: zo blijft er variatie.
+    current: warm && t % 2 === 0 ? warm : empty(),
+    total: Infinity,
+    candidate: null,
+  }));
+  let champion = { routes: null, total: Infinity };
+  if (warm) {
+    const e = evaluate(problem, warm, band);
+    if (e.ok) champion = { routes: warm, total: e.total };
+  }
+  const scale = costPerStop(problem, warm);
+  const t0 = Math.max(1e-3, (o.hot ?? 1) * scale);
+  const t1 = Math.max(1e-4, (o.cold ?? 0.036) * scale);
+  const trace = [];
+  let done = 0;
+  let round = 0;
+  const started = performance.now();
+
+  const pool = Array.from({ length: teams * groups }, (_, i) => new Thread(problem, seed * 1009 + i * 17 + 1, params));
+  const stopAll = () => Promise.all(pool.map((t) => t.stop().catch(() => {})));
+  const onAbort = () => void stopAll();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const main = Math.max(1, Math.round(epochs * (1 - polish)));
+    for (; round < epochs; round++) {
+      const e = round;
+      const cooling = e < main;
+      const tA = cooling ? t0 * (t1 / t0) ** (e / main) : t1 * 0.1;
+      const tB = cooling ? t0 * (t1 / t0) ** ((e + 1) / main) : t1 * 0.01;
+      // De laatste rondes verbeteren alleen nog de beste oplossing.
+      if (e === main && champion.routes) for (const s of state) s.current = champion.routes;
+      const slice = iterations !== null ? null : Math.max(20, (ms - (performance.now() - started)) / (epochs - e));
+      const steps = iterations === null ? null : Math.max(1, Math.ceil(iterations / epochs));
+      const jobs = state.flatMap((s, t) =>
+        tasksOf(problem, s.current, groups > 1 ? absentOf(problem, s.current) : [], vehicles, groups, rng).map((part, g) => ({ t, part, thread: pool[t * groups + g] })),
+      );
+      const results = await Promise.all(
+        jobs.map((j, id) => j.thread.run({ id, vehicles: j.part.vehicles, stops: j.part.stops, routes: j.part.routes, band, tA, tB, ms: slice, iterations: steps })),
+      );
+      if (signal?.aborted || pool.every((t) => t.dead)) break;
+      state.forEach((s, t) => {
+        const mine = jobs.map((j, i) => ({ t: j.t, part: j.part, res: results[i] })).filter((x) => x.t === t && x.res);
+        for (const x of mine) done += x.res.iterations;
+        s.candidate = s.current;
+        if (!mine.length) return;
+        if (mine[0].part.whole) {
+          const top = mine.map((x) => ({ x, total: evaluate(problem, x.res.best, band).total })).sort((a, b) => a.total - b.total)[0].x;
+          s.current = top.res.current;
+          s.candidate = top.res.best;
+          return;
+        }
+        const current = [...s.current];
+        const best = [...s.current];
+        for (const { part, res } of mine) {
+          for (const r of part.vehicles) {
+            current[r] = res.current[r];
+            best[r] = res.best[r];
+          }
+        }
+        s.current = current;
+        s.candidate = best;
+      });
+      // De band schuift mee met de gemiddelde werktijd, tot de helft van de zoektocht.
+      if (balance && (e < epochs / 2 || !band)) {
+        const lead = state.map((s) => ({ s, total: evaluate(problem, s.candidate, band).total })).sort((a, b) => a.total - b.total)[0].s;
+        band = bandAround(problem, lead.candidate, balance);
+        if (champion.routes) champion.total = evaluate(problem, champion.routes, band).total;
+      }
+      for (const s of state) {
+        s.total = evaluate(problem, s.current, band).total;
+        const c = evaluate(problem, s.candidate, band);
+        if (c.ok && c.total < champion.total - 1e-6) champion = { routes: s.candidate, total: c.total };
+      }
+      // Ploegen die achterblijven, nemen de stand van de beste ploeg over.
+      if (teams > 1 && cooling && e % Math.max(1, Math.round(epochs / 20)) === 0 && e > epochs * 0.15) {
+        const order = [...state].sort((a, b) => a.total - b.total);
+        for (let i = 0; i < Math.floor(teams / 2); i++) order[teams - 1 - i].current = order[i].current;
+      }
+      trace.push(Math.round(champion.total));
+      if (champion.routes) onProgress?.({ done: e + 1, total: epochs, routes: champion.routes, best: champion.total });
+      if (stopWhen && champion.routes && stopWhen(evaluate(problem, champion.routes, band))) break;
+    }
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    await stopAll();
+  }
+  if (signal?.aborted || !champion.routes) return null;
+  return { routes: champion.routes, evaluation: evaluate(problem, champion.routes, band), band, iterations: done, epochs: round, trace, threads: teams * groups, groups };
+}

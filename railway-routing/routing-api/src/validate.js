@@ -10,6 +10,10 @@ export class ValidationError extends Error {
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+// 1 = de rit van het vertrekpunt naar de eerste stop weegt volledig mee, zoals de brandstof die ze kost.
+export const DEFAULT_DEPOT_KM_WEIGHT = 1;
+// Een levering duurt in de praktijk ongeveer 5 minuten: parkeren, aanbellen, wachten en een foto nemen.
+export const DEFAULT_BALANCE_SERVICE_S = 300;
 
 function toSeconds(hhmm, field) {
   if (typeof hhmm !== "string" || !TIME_RE.test(hhmm)) {
@@ -70,12 +74,16 @@ export function normalizeOptimizeRequest(body, config) {
   const clusterMaxStops = intInRange(options.clusterMaxStops, "options.clusterMaxStops", 50, 5000, config.clusterMaxStops);
   const defaultServiceS = intInRange(options.defaultServiceS, "options.defaultServiceS", 0, 7200, config.defaultServiceS);
   const extraParcelS = intInRange(options.extraParcelS, "options.extraParcelS", 0, 3600, 20);
-  // null = geen balans: geen maximum aantal stops per rit dat uit het gemiddelde volgt.
+  // Gewenste speling op de gemiddelde werktijd per rit (rijden en leveren). null = geen balans.
   const balanceTolerance =
     options.balanceTolerance === undefined ? 0.1 : options.balanceTolerance === null ? null : Number(options.balanceTolerance);
   if (balanceTolerance !== null && (!Number.isFinite(balanceTolerance) || balanceTolerance < 0 || balanceTolerance > 2)) {
     throw new ValidationError("options.balanceTolerance moet tussen 0 en 2 liggen, of null zijn");
   }
+  // Voor de verdeling telt elke stop minstens zoveel seconden, ook als de stoptijd korter of 0 is.
+  const balanceServiceS = intInRange(options.balanceServiceS, "options.balanceServiceS", 0, 3600, DEFAULT_BALANCE_SERVICE_S);
+  // Zoektijd van de eigen zoekmotor voor de hele opdracht. 0 = alleen VROOM, niet meegegeven = volgens explorationLevel.
+  const searchTimeS = intInRange(options.searchTimeS, "options.searchTimeS", 0, 600, null);
   const vehicleCapacity = intInRange(options.vehicleCapacity, "options.vehicleCapacity", 1, 100_000, null);
   // Harde grens op het aantal stops per route, bovenop de balans.
   const maxStopsPerRoute = intInRange(options.maxStopsPerRoute, "options.maxStopsPerRoute", 1, 5000, null);
@@ -99,6 +107,15 @@ export function normalizeOptimizeRequest(body, config) {
     throw new ValidationError("options.countDepotKm moet true of false zijn");
   }
   const countDepotKm = options.countDepotKm !== false;
+  // Gewicht (0 tot 1) van de km van en naar het vertrekpunt in de volgorde en de verdeling, wanneer die km niet
+  // meetellen (countDepotKm false). 0 = de volgorde houdt er geen rekening mee. De km-grenzen blijven ze niet tellen.
+  let depotKmWeight = DEFAULT_DEPOT_KM_WEIGHT;
+  if (options.depotKmWeight !== undefined && options.depotKmWeight !== null) {
+    depotKmWeight = Number(options.depotKmWeight);
+    if (typeof options.depotKmWeight !== "number" || !Number.isFinite(depotKmWeight) || depotKmWeight < 0 || depotKmWeight > 1) {
+      throw new ValidationError("options.depotKmWeight moet een getal tussen 0 en 1 zijn");
+    }
+  }
   // Vroege start voor verre ritten, bv. [{ start: "05:00", minDriveMinutes: 120 }, { start: "06:00", minDriveMinutes: 60 }]:
   // een rit waarvan de eerste stop minstens zoveel minuten rijden van het depot ligt, mag vanaf dat uur vertrekken.
   // Andere ritten vertrekken op shiftStart.
@@ -216,12 +233,15 @@ export function normalizeOptimizeRequest(body, config) {
       timeLimitS,
       clusterMaxStops,
       balanceTolerance,
+      balanceServiceS,
+      searchTimeS,
       maxStopsPerRoute,
       maxFirstToLastKm,
       strategy,
       includeGeometry,
       costMode,
       countDepotKm,
+      depotKmWeight,
       earlyStart,
       firstDeliveryS,
       maxRouteDurationS,

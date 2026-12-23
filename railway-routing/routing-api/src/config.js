@@ -1,3 +1,5 @@
+import { availableParallelism } from "node:os";
+
 // Configuratie uit environment variables, met veilige standaardwaarden.
 // Geen enkele waarde hier is geheim, behalve ROUTING_API_KEY.
 
@@ -76,6 +78,10 @@ export function loadConfig(env = process.env) {
     osrmTimeoutMs: readInt(env, "OSRM_TIMEOUT_MS", 120_000, { min: 5_000, max: 900_000 }),
     defaultExploration: readInt(env, "VROOM_EXPLORATION", 3, { min: 0, max: 5 }),
     vroomThreads: readInt(env, "VROOM_THREADS", 4, { min: 1, max: 64 }),
+    // Eigen zoekmotor na VROOM. SEARCH_ENABLED=0 zet hem uit: dan geldt de werkwijze met alleen VROOM.
+    searchEnabled: readInt(env, "SEARCH_ENABLED", 1, { min: 0, max: 1 }) === 1,
+    searchThreads: readInt(env, "SEARCH_THREADS", Math.max(1, Math.min(8, availableParallelism())), { min: 1, max: 64 }),
+    searchMaxStops: readInt(env, "SEARCH_MAX_STOPS", 3500, { min: 0, max: 10_000 }),
     osrmMaxRoutePoints: readInt(env, "OSRM_MAX_ROUTE_POINTS", 4900, { min: 10, max: 100000 }),
     statusProbe: parseCoord(env.STATUS_PROBE_COORD || "4.3517,50.8466", "STATUS_PROBE_COORD"),
     bounds: parseBounds(env.ALLOWED_BOUNDS || "2.3,49.4,6.5,51.6"),

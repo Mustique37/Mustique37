@@ -5,6 +5,9 @@ export function createOsrmClient(config) {
   const base = `${config.osrmUrl}`;
   const profile = config.osrmProfile;
   const fmt = (p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
+  // Een paar zonder route mag nooit 0 worden, anders lijkt het gratis. Zo blijft het onbereikbaar binnen elk venster.
+  const UNREACHABLE_S = 10 * 86_400;
+  const UNREACHABLE_M = 10_000_000;
 
   async function health() {
     const started = Date.now();
@@ -69,8 +72,8 @@ export function createOsrmClient(config) {
         code: "routing_failed",
       });
     }
-    const round = (m) => m.map((row) => row.map((v) => Math.round(v ?? 0)));
-    return { durations: round(data.durations), distances: round(data.distances) };
+    const round = (m, far) => m.map((row) => row.map((v) => Math.round(v ?? far)));
+    return { durations: round(data.durations, UNREACHABLE_S), distances: round(data.distances, UNREACHABLE_M) };
   }
 
   /** Rijtijden en afstanden van één vertrekpunt naar elk punt, in delen van hoogstens 2.000 punten per aanvraag. */
@@ -87,8 +90,8 @@ export function createOsrmClient(config) {
           code: "routing_failed",
         });
       }
-      durations.push(...data.durations[0].slice(1).map((v) => Math.round(v ?? 0)));
-      distances.push(...data.distances[0].slice(1).map((v) => Math.round(v ?? 0)));
+      durations.push(...data.durations[0].slice(1).map((v) => Math.round(v ?? UNREACHABLE_S)));
+      distances.push(...data.distances[0].slice(1).map((v) => Math.round(v ?? UNREACHABLE_M)));
     }
     return { durations, distances };
   }

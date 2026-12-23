@@ -16,6 +16,8 @@ import { applyStartRules, earliestServiceS, firstToLastMatrix, runOptimization, 
 
 const KEY = "test-sleutel-0123456789-abcdefghijklmnop";
 const baseConfig = (extra = {}) => loadConfig({ ROUTING_API_KEY: KEY, DATA_DIR: "", ...extra });
+// De werkwijze met alleen VROOM: terugval wanneer de zoekmotor een zone niet aankan.
+const vroomOnly = (extra = {}) => baseConfig({ SEARCH_ENABLED: "0", ...extra });
 
 // Synthetische punten in Noord-België, deterministisch.
 function syntheticStops(n, seed = 7) {
@@ -288,7 +290,7 @@ test("API: optimalisatie van 2.500 stops met 20 wagens, niets kwijt of dubbel", 
       assert.equal(again.status, 200);
       assert.equal((await again.json()).jobId, jobId);
     },
-    { CLUSTER_MAX_STOPS: "700" },
+    { CLUSTER_MAX_STOPS: "700", SEARCH_ENABLED: "0" },
   );
 });
 
@@ -485,7 +487,7 @@ test("kost op km, depot-km tellen niet, vroege start voor verre ritten, vertrek 
 });
 
 test("hoogstens 12 uur per rit: tweede stap met een vast venster per vertrekuur", async () => {
-  const config = baseConfig();
+  const config = vroomOnly();
   const at = (h, m) => h * 3600 + m * 60;
   const req = normalizeOptimizeRequest(
     {
@@ -536,7 +538,7 @@ test("hoogstens 12 uur per rit: tweede stap met een vast venster per vertrekuur"
 });
 
 test("balans is een voorkeur: blijven er stops over door de balans, dan opnieuw zonder maximum per rit", async () => {
-  const config = baseConfig();
+  const config = vroomOnly();
   const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: syntheticStops(6), options: { balanceTolerance: 0.2 } }, config);
   assert.equal(req.options.balanceTolerance, 0.2);
   const calls = [];
@@ -568,4 +570,93 @@ test("balans is een voorkeur: blijven er stops over door de balans, dan opnieuw 
   const none = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(6), options: { balanceTolerance: null } }, config);
   assert.equal(none.options.balanceTolerance, null);
   assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 2 }, stops: syntheticStops(2), options: { balanceTolerance: 3 } }, config), /balanceTolerance/);
+});
+
+test("kostentabel: depot-km wegen mee in de volgorde, niet in de km-grens", async () => {
+  const fakeOsrm = { table: async (pts) => ({
+    durations: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 600))),
+    distances: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 10_000 + i + j))),
+  }) };
+  const vehicles = [{ start: DEPOT }, { start: DEPOT }];
+  const m = await firstToLastMatrix(fakeOsrm, vehicles, syntheticStops(3), undefined, { zeroDepot: true, depotWeight: 0.5 });
+  assert.equal(m.stopOffset, 1);
+  assert.equal(m.distances[0][1], 0, "depotbeen telt niet voor max_distance");
+  assert.equal(m.distances[1][0], 0);
+  assert.equal(m.costs[0][1], Math.round(10_001 * 0.5), "depotbeen weegt mee in de kost");
+  assert.equal(m.costs[1][0], Math.round(10_001 * 0.5));
+  assert.equal(m.costs[1][2], 10_003, "tussen stops de echte meters");
+  const plain = await firstToLastMatrix(fakeOsrm, vehicles, syntheticStops(3), undefined, { zeroDepot: false, depotWeight: null });
+  assert.equal(plain.costs, null);
+  assert.equal(plain.distances[0][1], 10_001);
+
+  const config = baseConfig();
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: syntheticStops(3), options: { costMode: "distance", countDepotKm: false } }, config);
+  assert.equal(req.options.depotKmWeight, 1, "standaard wegen de depot-km volledig");
+  for (const bad of [-0.1, 1.5, "1", NaN]) {
+    assert.throws(() => normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: syntheticStops(1), options: { depotKmWeight: bad } }, config), /depotKmWeight/);
+  }
+
+  let captured;
+  const srv = http.createServer((rq, rs) => {
+    let body = "";
+    rq.on("data", (c) => (body += c));
+    rq.on("end", () => {
+      captured = JSON.parse(body);
+      rs.writeHead(200, { "content-type": "application/json" });
+      rs.end(JSON.stringify({ code: 0, routes: [], unassigned: [], summary: {} }));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  try {
+    const vconfig = baseConfig({ VROOM_URL: `http://127.0.0.1:${srv.address().port}` });
+    const matrix = await firstToLastMatrix(fakeOsrm, req.vehicles, req.stops, undefined, { zeroDepot: true, depotWeight: 1 });
+    await createVroomClient(vconfig).solve({ stops: req.stops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: req.options, matrix });
+    assert.equal(captured.vehicles[0].costs, undefined, "geen per_hour of per_km naast een eigen kostentabel");
+    assert.ok(captured.matrices.car.costs && captured.matrices.car.durations);
+    assert.equal(captured.matrices.car.distances, undefined, "zonder afstandsgrens geen afstandstabel");
+    await createVroomClient(vconfig).solve({ stops: req.stops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: { ...req.options, maxDistanceKm: 500, mode: "max_vehicles" }, matrix });
+    assert.ok(captured.matrices.car.distances, "met een afstandsgrens wel");
+    assert.deepEqual(captured.vehicles[0].costs, { fixed: 10_000_000 });
+  } finally {
+    srv.close();
+  }
+});
+
+test("alle wagens: gebruikt VROOM er minder, dan opnieuw verdeeld zonder extra stops over te laten", async () => {
+  const config = vroomOnly();
+  const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 3 }, stops: syntheticStops(9), options: { costMode: "distance", countDepotKm: false, balanceTolerance: 0.2 } }, config);
+  const calls = [];
+  const solveWith = (spreadOk) => ({
+    solve: async ({ stops, options }) => {
+      calls.push(options.balanceTolerance);
+      const use = options.balanceTolerance === 0 && spreadOk ? 3 : 2;
+      const unassigned = options.balanceTolerance === 0 && !spreadOk ? [0] : [];
+      const rest = stops.map((_, i) => i).filter((i) => !unassigned.includes(i));
+      const routes = Array.from({ length: use }, (_, v) => {
+        const idx = rest.filter((_, k) => k % use === v);
+        return { vehicleIdx: v, stopIdx: idx, arrivals: idx.map((_, k) => 25_000 + k * 600), startS: 28_800, endS: 40_000 };
+      });
+      return { routes, unassignedIdx: unassigned };
+    },
+  });
+  const osrm = {
+    table: async (pts) => ({ durations: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 60))), distances: pts.map((_, i) => pts.map((__, j) => (i === j ? 0 : 1000))) }),
+    route: async (points) => ({ distanceM: 1000 * (points.length - 1), durationS: 60 * (points.length - 1), legs: points.slice(1).map(() => ({ distanceM: 1000, durationS: 60 })), geometry: null }),
+  };
+  const spread = await runOptimization(req, { vroom: solveWith(true), osrm, config });
+  assert.deepEqual(calls, [0.2, 0]);
+  assert.equal(spread.summary.vehiclesUsed, 3);
+  assert.equal(spread.summary.unassigned, 0);
+
+  calls.length = 0;
+  const kept = await runOptimization(req, { vroom: solveWith(false), osrm, config });
+  assert.deepEqual(calls, [0.2, 0]);
+  assert.equal(kept.summary.vehiclesUsed, 2, "niet verdelen als er dan een stop overblijft");
+  assert.equal(kept.summary.unassigned, 0);
+
+  // "Zo weinig mogelijk wagens" verdeelt niet.
+  calls.length = 0;
+  const few = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 3 }, stops: syntheticStops(9), options: { costMode: "distance", countDepotKm: false, mode: "max_vehicles" } }, config);
+  await runOptimization(few, { vroom: solveWith(true), osrm, config });
+  assert.deepEqual(calls, [0.1]);
 });

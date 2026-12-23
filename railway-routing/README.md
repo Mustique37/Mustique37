@@ -5,8 +5,8 @@ Drie diensten die samen routes berekenen voor het planningsdashboard in Lovable:
 | Dienst | Wat het doet | Bereikbaar |
 |---|---|---|
 | `osrm` | Rijtijden en afstanden over het Belgische wegennet van OpenStreetMap | alleen via het private Railway-netwerk |
-| `vroom` | Verdeelt de stops over de chauffeurs en zoekt de kortste volgorde | alleen via het private Railway-netwerk |
-| `routing-api` | Beveiligde toegang voor Lovable, wachtrij, voortgang en controle | publiek via HTTPS, met sleutel |
+| `vroom` | Maakt een snelle eerste verdeling van de stops over de chauffeurs | alleen via het private Railway-netwerk |
+| `routing-api` | Beveiligde toegang voor Lovable, wachtrij, voortgang en controle, en de eigen zoekmotor die de verdeling en de volgorde verbetert | publiek via HTTPS, met sleutel |
 
 ```
 Excel → Lovable → Google Geocoding → Lovable Cloud
@@ -146,7 +146,7 @@ Bewaar de sleutel niet in een document, mail of chat. Je hebt hem zo meteen twee
 
 ### Stap 6. Controleren
 
-1. Open `https://<jouw-domein>/health` in de browser. Je ziet `{"status":"ok"}`.
+1. Open `https://<jouw-domein>/health` in de browser. Je ziet `{"status":"ok","version":"..."}`.
 2. Alle andere adressen vragen de sleutel. Zonder sleutel krijg je `401`, dat is de bedoeling.
 3. De volledige status van VROOM en OSRM bekijk je op de testpagina in Lovable, zie stap 7.
 
@@ -194,6 +194,9 @@ Het oude `railway.json` wordt niet gebruikt: Railway vervangt het door dit TypeS
 | `CLUSTER_MAX_STOPS` | 800 | Grote opdrachten worden in geografische deelgebieden van hoogstens zoveel stops verdeeld |
 | `MAX_CONCURRENT_JOBS` | 1 | Opdrachten die tegelijk rekenen. De rest wacht in de rij |
 | `VROOM_EXPLORATION` | 3 | Zoekdiepte 0 tot 5 |
+| `SEARCH_ENABLED` | 1 | `0` zet de eigen zoekmotor uit; dan rekent alleen VROOM |
+| `SEARCH_THREADS` | hoogstens 8 | Rekenkernen van de eigen zoekmotor. Standaard het aantal kernen van de dienst, met een maximum van 8 |
+| `SEARCH_MAX_STOPS` | 3500 | Grotere deelgebieden rekent alleen VROOM uit |
 | `VROOM_TIMEOUT_MS` | 900000 | Maximale wachttijd op VROOM per deelgebied |
 | `JOB_TTL_HOURS` | 24 | Hoe lang een resultaat bewaard blijft |
 | `ALLOWED_BOUNDS` | `2.3,49.4,6.5,51.6` | Toegelaten gebied: België met een rand |

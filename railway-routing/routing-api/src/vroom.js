@@ -58,8 +58,9 @@ export function createVroomClient(config) {
       if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS;
       if (matrix && options.maxFirstToLastKm) vehicle.max_distance = options.maxFirstToLastKm * 1000;
       else if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
-      // Kost op km: 1 per meter, tijd kost niets. Anders kost 1 per seconde, de standaard van VROOM.
-      if (distanceCost) vehicle.costs = { per_hour: 0, per_km: 1000 };
+      // Kost op km: de eigen kostentabel in meters telt dan als kost. per_hour en per_km mogen er niet bij (VROOM
+      // weigert per_hour en negeert per_km). Zonder eigen tabel: 1 per meter. Anders 1 per seconde, de standaard.
+      if (distanceCost && !matrix?.costs) vehicle.costs = { per_hour: 0, per_km: 1000 };
       // In de modus "zo weinig mogelijk wagens" kost elke gebruikte wagen extra: 10 uur of 10.000 km.
       if (options.mode === "max_vehicles") vehicle.costs = { ...vehicle.costs, fixed: distanceCost ? 10_000_000 : 36_000 };
       return vehicle;
@@ -77,10 +78,23 @@ export function createVroomClient(config) {
           jobs,
           vehicles: vroomVehicles,
           options: vroomOptions,
-          ...(matrix ? { matrices: { car: { durations: matrix.durations, distances: matrix.distances } } } : {}),
+          ...(matrix
+            ? {
+                matrices: {
+                  car: {
+                    durations: matrix.durations,
+                    // Afstanden zijn alleen nodig voor max_distance; weglaten spaart een derde van de aanvraag.
+                    ...(matrix.costs && !vroomVehicles.some((v) => v.max_distance) ? {} : { distances: matrix.distances }),
+                    ...(matrix.costs ? { costs: matrix.costs } : {}),
+                  },
+                },
+              }
+            : {}),
         },
         timeoutMs: config.vroomTimeoutMs,
         retries: 1,
+        // Na een time-out kan VROOM nog aan de eerste aanvraag rekenen: dan niet dezelfde berekening ernaast starten.
+        retryTimeout: false,
         signal,
       },
     );
