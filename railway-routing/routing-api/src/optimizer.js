@@ -108,34 +108,48 @@ export async function applyStartRules(request, osrm, signal) {
   });
 }
 
+/** De km van een rit die meetellen voor de grens, uit de echte trajecten: alles, of alleen van de eerste tot de laatste stop. */
+const countedM = (legs, stopCount, zeroDepot) =>
+  (zeroDepot ? legs.slice(1, stopCount) : legs).reduce((sum, leg) => sum + Math.ceil(leg.distanceM), 0);
+
 /**
  * De tabel en de route van OSRM kiezen heel soms een andere weg met dezelfde rijtijd. De km verschillen dan, tot ongeveer
- * 2 km op één traject. Zet de echte km van de gekozen trajecten in de tabellen, en geef het aantal ritten dat daardoor boven
- * de km-grens komt.
+ * 2 km op één traject. Zet de echte km van de gekozen trajecten in de tabellen, als die er zijn, en geef de ritten terug die
+ * op de echte weg boven de km-grens komen.
  * @param {Array} routes { vehicleIdx, stopIdx } binnen de zone
  * @param {Function} legsOf geeft de echte trajecten van een rit: van het vertrekpunt langs de stops, en terug bij een gesloten rit
  */
 export async function correctDistances(routes, legsOf, matrix, { zeroDepot, depotWeight, limitM }) {
-  const { distances, costs, startIndex, stopOffset: S } = matrix;
-  let over = 0;
+  const over = [];
   for (const r of routes) {
     const legs = await legsOf(r);
+    if (countedM(legs, r.stopIdx.length, zeroDepot) > limitM) over.push(r);
+    if (!matrix) continue;
+    const { distances, costs, startIndex, stopOffset: S } = matrix;
     const from = startIndex[r.vehicleIdx];
     const nodes = [from, ...r.stopIdx.map((i) => i + S), from];
-    let counted = 0;
     legs.forEach((leg, k) => {
       const [a, b] = [nodes[k], nodes[k + 1]];
       const depot = a < S || b < S;
       const real = Math.ceil(leg.distanceM);
-      if (!(depot && zeroDepot)) {
-        counted += real;
-        distances[a][b] = real;
-      }
+      if (!(depot && zeroDepot)) distances[a][b] = real;
       if (costs) costs[a][b] = depot ? Math.round(real * depotWeight) : real;
     });
-    if (counted > limitM) over++;
   }
   return over;
+}
+
+/** Haal de laatste stops van een rit die op de echte weg te lang blijft, tot ze past. Geeft die stops terug. */
+async function shorten(route, legsOf, { stops, end, zeroDepot, limitM }) {
+  const removed = [];
+  for (let legs = await legsOf(route); countedM(legs, route.stopIdx.length, zeroDepot) > limitM; legs = await legsOf(route)) {
+    removed.push(route.stopIdx.pop());
+    route.arrivals.pop();
+    if (!route.stopIdx.length) break;
+    const back = end === "depot" ? Math.ceil((await legsOf(route)).at(-1).durationS) : 0;
+    route.endS = route.arrivals.at(-1) + stops[route.stopIdx.at(-1)].serviceS + back;
+  }
+  return removed;
 }
 
 /**
@@ -167,7 +181,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   // De echte weg van een rit, één keer opgevraagd: voor de controle op de km-grens en voor het antwoord.
   const roads = new Map();
   const roadOf = async (vehicle, list) => {
-    const key = [vehicle.id, ...list.map((s) => s.id)].join("|");
+    const key = JSON.stringify([vehicle.id, ...list.map((s) => s.id)]);
     if (!roads.has(key)) {
       const points = [vehicle.start, ...list, ...(end === "depot" ? [vehicle.start] : [])];
       roads.set(key, await osrm.route(points, { includeGeometry: options.includeGeometry, signal }));
@@ -183,6 +197,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
   const unassigned = [];
   let balanceRelaxedZones = 0;
   let searched = null;
+  // Antwoordt VROOM niet, dan wachten de volgende zones daar niet opnieuw op.
+  let silent = false;
   const leftS = () => Math.max(10, Math.round((started + TOTAL_MS - Date.now()) / 1000));
   for (const [n, cluster] of clusters.entries()) {
     onProgress({
@@ -202,7 +218,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
         table = await firstToLastMatrix(osrm, cVehicles, cStops, signal, { zeroDepot, depotWeight });
       } catch (err) {
         // Zonder eigen tabellen kan VROOM nog zelf de rijtijden opvragen, als de opdracht geen eigen kost of km-grens heeft.
-        if (useMatrix || err.code === "cancelled") throw err;
+        // Is OSRM weg, dan kan VROOM ook niets.
+        if (useMatrix || ["cancelled", "upstream_timeout", "upstream_unreachable"].includes(err.code)) throw err;
         obstacle = `geen afstandstabel: ${err.code ?? err.name}`;
       }
     }
@@ -235,24 +252,27 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
         return null;
       }
     };
+    const ms = searchBudgetMs(options, cStops.length, stops.length, cVehicles.length);
+    const refine = (from, budget, report) =>
+      refineZone({ stops: ownStops, vehicles: cVehicles, end, options, matrix: table, warm: from, ms: budget, threads: config.searchThreads, signal, log, onProgress: report });
     let solution = null;
-    let spare = null;
+    let reserve = null;
     let finalVehicles = cVehicles;
-    if (!obstacle) {
-      // Een snelle oplossing van VROOM als vertrekpunt; de zoekmotor doet het echte werk.
-      let warm;
-      try {
-        warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2), true);
-      } catch (err) {
-        if (err.code === "cancelled") throw err;
-        // Zonder VROOM begint de zoekmotor van nul: een storing daar kost zo geen planning.
-        log?.warn("geen vertrekpunt van VROOM", { zone: n + 1, reason: err.code ?? err.name });
-        warm = { routes: [], unassignedIdx: cStops.map((_, i) => i) };
+    let chosen = options;
+    if (obstacle) log?.info("zone zonder zoekmotor", { zone: n + 1, reason: obstacle });
+    else {
+      // Een snelle oplossing van VROOM als vertrekpunt; de zoekmotor doet het echte werk. Zonder VROOM begint die van nul: een
+      // storing daar kost zo geen planning.
+      let warm = { routes: [], unassignedIdx: cStops.map((_, i) => i) };
+      if (!silent) {
+        try {
+          warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2), true);
+        } catch (err) {
+          if (err.code === "cancelled") throw err;
+          silent = err.code === "upstream_timeout";
+          log?.warn("geen vertrekpunt van VROOM", { zone: n + 1, reason: err.code ?? err.name });
+        }
       }
-      const ms = searchBudgetMs(options, cStops.length, stops.length, cVehicles.length);
-      const label = `Zone ${n + 1} van ${clusters.length} verbeteren`;
-      const refine = (from, budget, report) =>
-        refineZone({ stops: ownStops, vehicles: cVehicles, end, options, matrix: table, warm: from, ms: budget, threads: config.searchThreads, signal, log, onProgress: report });
       try {
         solution = await refine(warm, ms, ({ done, total, cost }) =>
           onProgress({
@@ -260,31 +280,20 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
             percent: 5 + Math.round((80 * (n + done / total)) / clusters.length),
             done: n,
             total: clusters.length,
-            message: `${label}: ${distanceCost ? `${thousands(cost / 1000)} km` : `${thousands(cost / 3600)} uur rijden`}`,
+            message: `Zone ${n + 1} van ${clusters.length} verbeteren: ${distanceCost ? `${thousands(cost / 1000)} km` : `${thousands(cost / 3600)} uur rijden`}`,
           }),
         );
-        // Komt een rit op de echte weg net boven de km-grens, dan kort verder zoeken met de juiste km.
-        const legsOf = async (r) => (await roadOf(cVehicles[r.vehicleIdx], r.stopIdx.map((i) => ownStops[i]))).legs;
-        for (let turn = 0; turn < 3 && solution && !solution.beaten && Number.isFinite(limitM); turn++) {
-          const over = await correctDistances(solution.routes, legsOf, table, { zeroDepot, depotWeight, limitM });
-          if (!over) break;
-          log?.info("rit boven de km-grens op de echte weg, verder zoeken", { zone: n + 1, ritten: over });
-          const before = solution.search;
-          solution = await refine(solution, Math.min(20_000, Math.max(1000, ms * 0.15)));
-          if (solution) solution.search = { ...before, ms: before.ms + solution.search.ms, iterations: before.iterations + solution.search.iterations };
-        }
       } catch (err) {
         // Een fout in de eigen zoekmotor kost nooit een planning: VROOM rekent het dan volledig uit.
         if (!signal?.aborted) log?.error("zoekmotor mislukt", { zone: n + 1, reason: err.message });
-        solution = null;
       }
       if (signal?.aborted) throw new UpstreamError("search", "Opdracht geannuleerd", { code: "cancelled" });
-      if (solution?.beaten) {
-        log?.info("VROOM plande meer stops in, volledige berekening", { zone: n + 1, zoekmotor: solution.unassignedIdx.length, vroom: warm.unassignedIdx.length });
-        spare = solution;
+      if (solution?.better) {
+        reserve = solution.better;
+        log?.info("VROOM plande meer stops in, volledige berekening", { zone: n + 1, zoekmotor: solution.unassignedIdx.length, vroom: reserve.unassignedIdx.length });
         solution = null;
       }
-    } else log?.info("zone zonder zoekmotor", { zone: n + 1, reason: obstacle });
+    }
     // Zonder oplossing van de zoekmotor rekent VROOM volledig. Anders is de zone klaar: de zoekmotor bewaakt alle grenzen en de
     // verdeling van het werk zelf.
     if (!solution) {
@@ -298,33 +307,62 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
         } else finalVehicles = withinDay(cVehicles);
         solution = await solveZone(finalVehicles);
       } catch (err) {
-        // Een storing bij VROOM kost geen planning als de zoekmotor er al een had.
-        if (err.code === "cancelled" || !spare?.routes.length) throw err;
-        log?.warn("volledige berekening mislukt, de ritten van de zoekmotor blijven", { zone: n + 1, reason: err.code ?? err.name });
-        solution = spare;
+        // Een storing bij VROOM kost geen planning als er al een geldige is.
+        if (err.code === "cancelled" || !reserve) throw err;
+        log?.warn("volledige berekening mislukt, het eerste plan van VROOM blijft", { zone: n + 1, reason: err.code ?? err.name });
+        solution = reserve;
       }
     }
     // De balans is een voorkeur, geen harde grens. Blijven er stops over terwijl alleen de balans een maximum aantal
     // stops per rit oplegt, dan opnieuw zonder dat maximum, en de oplossing met de meeste ingeplande stops houden.
     if (!solution.search && solution.unassignedIdx.length > 0 && options.mode === "all_vehicles" && options.balanceTolerance != null && !options.maxStopsPerRoute) {
-      const free = await extra(finalVehicles, { ...options, balanceTolerance: null });
+      const loose = { ...options, balanceTolerance: null };
+      const free = await extra(finalVehicles, loose);
       if (free && free.unassignedIdx.length < solution.unassignedIdx.length) {
         log?.info("balans losgelaten om meer stops in te plannen", { zone: n + 1, voor: solution.unassignedIdx.length, na: free.unassignedIdx.length });
         solution = free;
+        chosen = loose;
         balanceRelaxedZones++;
       }
     }
     // "Alle wagens": met de rit van en naar het depot in de kost kiest VROOM soms minder wagens. Dan nog eens met
     // hoogstens het gemiddelde aantal stops per wagen, zodat iedereen rijdt, zolang er niet meer stops overblijven.
     if (!solution.search && options.mode === "all_vehicles" && depotWeight > 0 && cStops.length >= cVehicles.length && solution.routes.length < cVehicles.length) {
-      const spread = await extra(finalVehicles, { ...options, balanceTolerance: 0 });
+      const strict = { ...options, balanceTolerance: 0 };
+      const spread = await extra(finalVehicles, strict);
       if (spread && spread.unassignedIdx.length <= solution.unassignedIdx.length && spread.routes.length > solution.routes.length) {
         log?.info("verdeeld over meer wagens", { zone: n + 1, voor: solution.routes.length, na: spread.routes.length });
         solution = spread;
+        chosen = strict;
       }
     }
-    // Rekende VROOM volledig omdat het meer stops leek te plaatsen, dan wint wie er het meeste inplant.
-    if (spare && spare.unassignedIdx.length <= solution.unassignedIdx.length) solution = spare;
+    // Bleven er bij de volledige berekening meer stops over dan bij de snelle, dan telt de snelle.
+    if (reserve && reserve.unassignedIdx.length < solution.unassignedIdx.length) solution = reserve;
+
+    // De km-grens geldt op de echte weg, wie de ritten ook maakte. Komt een rit erboven, dan opnieuw met de juiste km in de
+    // tabel: de zoekmotor hoogstens drie keer, VROOM één keer. Helpt dat niet, dan vallen er stops van die rit af.
+    const legsOf = async (r) => (await roadOf(cVehicles[r.vehicleIdx], r.stopIdx.map((i) => ownStops[i]))).legs;
+    for (let turn = 1; Number.isFinite(limitM); turn++) {
+      const over = await correctDistances(solution.routes, legsOf, table, { zeroDepot, depotWeight, limitM });
+      if (!over.length) break;
+      let next = null;
+      if (solution.search && turn <= 3) {
+        const before = solution.search;
+        next = await refine(solution, Math.min(20_000, Math.max(1000, ms * 0.15))).catch(() => null);
+        if (signal?.aborted) throw new UpstreamError("search", "Opdracht geannuleerd", { code: "cancelled" });
+        if (next) next.search = { ...before, ms: before.ms + next.search.ms, iterations: before.iterations + next.search.iterations };
+      } else if (!solution.search && table && turn === 1) next = await extra(finalVehicles, chosen);
+      // Blijven er dan meer stops over dan wanneer elke te lange rit er één verliest, dan is dat laatste beter.
+      if (next && next.unassignedIdx.length > solution.unassignedIdx.length + over.length) next = null;
+      log?.info("rit boven de km-grens op de echte weg", { zone: n + 1, ritten: over.length, opnieuw: Boolean(next) });
+      if (next) {
+        solution = next;
+        continue;
+      }
+      for (const r of over) solution.unassignedIdx.push(...(await shorten(r, legsOf, { stops: ownStops, end, zeroDepot, limitM })));
+      solution.routes = solution.routes.filter((r) => r.stopIdx.length);
+      break;
+    }
     if (solution.search) {
       const { ms, iterations, threads } = solution.search;
       searched = { ms: (searched?.ms ?? 0) + ms, iterations: (searched?.iterations ?? 0) + iterations };

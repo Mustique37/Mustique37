@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { UpstreamError } from "../src/http.js";
 import { runOptimization } from "../src/optimizer.js";
-import { departureS, refineZone, searchBudgetMs, searchObstacle, solutionProblem, zoneProblem } from "../src/refine.js";
+import { departureS, hopeless, refineZone, searchBudgetMs, searchObstacle, solutionProblem, zoneProblem } from "../src/refine.js";
+import { buildProblem } from "../src/search.js";
 import { normalizeOptimizeRequest } from "../src/validate.js";
 import { at, baseConfig, DEPOT, fakeOsrm, meters, poorVroom, seconds, townStops } from "./helpers.js";
 
@@ -240,7 +241,8 @@ test("lukt de zoekmotor niet, dan rekent VROOM het volledig uit", async () => {
   const options = { explorationLevel: 5, timeLimitS: 900, searchTimeS: 1 };
   const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: townStops(10, 8), options }, config);
   const broken = { ...fakeOsrm, table: async (pts) => ({ durations: [], distances: pts.map(() => pts.map(() => 1000)) }) };
-  const noTable = { ...fakeOsrm, table: async () => Promise.reject(new UpstreamError("osrm", "geen tabel", { code: "upstream_timeout" })) };
+  const tableFails = (code) => ({ ...fakeOsrm, table: async () => Promise.reject(new UpstreamError("osrm", "geen tabel", { code })) });
+  const noTable = tableFails("routing_failed");
   const cases = [
     ["fout in de zoekmotor", broken, config, [2, undefined]],
     ["geen rekendraad", fakeOsrm, { ...config, searchThreads: NaN }, [2, undefined]],
@@ -257,19 +259,26 @@ test("lukt de zoekmotor niet, dan rekent VROOM het volledig uit", async () => {
   }
   assert.deepEqual(lines, ["zoekmotor mislukt"]);
 
+  // Is OSRM weg, dan kan VROOM ook niets: meteen melden wat er scheelt.
+  for (const code of ["upstream_timeout", "upstream_unreachable"]) {
+    const calls = [];
+    await assert.rejects(runOptimization(req, { vroom: poorVroom(calls), osrm: tableFails(code), config }), (e) => e.code === code && e.service === "osrm");
+    assert.equal(calls.length, 0);
+  }
+
   const stop = new AbortController();
   const slow = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: townStops(60), options: { searchTimeS: 60 } }, config);
   setTimeout(() => stop.abort(), 200);
   await assert.rejects(runOptimization(slow, { vroom: poorVroom(), osrm: fakeOsrm, config, signal: stop.signal }), (e) => e.code === "cancelled");
 });
 
-test("plant VROOM binnen de grenzen meer stops in, dan wint wie na de volledige berekening het meeste inplant", async () => {
+test("plant VROOM binnen de grenzen meer stops in, dan gaat dat plan niet verloren", async () => {
   const config = baseConfig();
   // Vier stops op één lijn, samen 59,95 km: onder de grens van 60 km, maar binnen onze marge van 100 m.
   const stops = [0.1, 0.2, 0.3, 59_950 / 144_300].map((d, i) => ({ id: `s${i}`, lat: DEPOT.lat - d, lng: DEPOT.lng, parcels: 1 }));
   const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 1 }, stops, options: { costMode: "distance", maxDistanceKm: 60, searchTimeS: 1 } }, config);
-  // Valt VROOM uit bij de volledige berekening, dan blijft het geldige plan van de zoekmotor.
-  for (const [later, engine, assigned] of [[4, "vroom", 4], [1, "vroom+search", 3], [null, "vroom+search", 3]]) {
+  // De volledige berekening van VROOM plant alles in, minder dan de snelle, of valt uit.
+  for (const later of [4, 1, null]) {
     let calls = 0;
     const vroom = {
       solve: async () => {
@@ -281,9 +290,69 @@ test("plant VROOM binnen de grenzen meer stops in, dan wint wie na de volledige 
     };
     const result = await runOptimization(req, { vroom, osrm: fakeOsrm, config });
     assert.ok(calls >= 2, "VROOM rekent het ook volledig uit");
-    assert.equal(result.summary.engine, engine);
-    assert.equal(result.summary.assigned, assigned);
+    assert.equal(result.summary.engine, "vroom");
+    assert.equal(result.summary.assigned, 4);
+    assert.ok(result.routes[0].distanceM <= 60_000);
   }
+});
+
+test("de km-grens op de echte weg geldt ook voor ritten van VROOM alleen", async () => {
+  const config = baseConfig();
+  // Elke stop ligt 7 tot 14 km voorbij de vorige. Het laatste traject is op de weg 3 km langer dan in de tabel.
+  const stops = [0.05, 0.1, 0.15, 0.25].map((d, i) => ({ id: `s${i}`, lat: DEPOT.lat - d, lng: DEPOT.lng, parcels: 1, serviceS: 300 }));
+  const osrm = {
+    ...fakeOsrm,
+    route: async (pts) => {
+      const { legs, durationS } = await fakeOsrm.route(pts);
+      legs.forEach((l, k) => (l.distanceM += pts[k].lat === stops[2].lat && pts[k + 1].lat === stops[3].lat ? 3000 : 0));
+      return { legs, durationS, distanceM: legs.reduce((s, l) => s + l.distanceM, 0), geometry: null };
+    },
+  };
+  const make = (lists, end) => ({
+    routes: lists.map((stopIdx, vehicleIdx) => {
+      let t = at(8);
+      let prev = DEPOT;
+      const arrivals = stopIdx.map((i) => {
+        const begin = (t += Math.round(seconds(prev, stops[i])));
+        t += 300;
+        prev = stops[i];
+        return begin;
+      });
+      return { vehicleIdx, stopIdx: [...stopIdx], arrivals, startS: at(8), endS: end === "depot" ? t + Math.round(seconds(prev, DEPOT)) : t };
+    }),
+    unassignedIdx: [],
+  });
+  for (const [end, limit] of [["last_stop", { maxFirstToLastKm: 30 }], ["depot", { maxDistanceKm: 74 }]]) {
+    for (const [learns, assigned] of [[true, 4], [false, 3]]) {
+      let calls = 0;
+      const vroom = { solve: async () => make(calls++ && learns ? [[0, 1, 2], [3]] : [[0, 1, 2, 3]], end) };
+      const req = normalizeOptimizeRequest({ depot: DEPOT, end, vehicles: { count: 2 }, stops, options: { mode: "max_vehicles", costMode: "distance", searchTimeS: 0, ...limit } }, config);
+      const result = await runOptimization(req, { vroom, osrm, config });
+      assert.equal(calls, 2, "VROOM rekent één keer opnieuw met de juiste km");
+      assert.equal(result.summary.assigned, assigned);
+      assert.equal(result.unassigned.length, 4 - assigned);
+      for (const r of result.routes) {
+        assert.ok(limit.maxDistanceKm ? r.distanceM <= 74_000 : r.firstToLastM <= 30_000, `${r.distanceM} ${r.firstToLastM}`);
+        assert.ok(Math.abs(r.durationS - r.drivingS - r.serviceS) <= 5, "het einduur volgt de ingekorte rit");
+      }
+    }
+  }
+});
+
+test("een zwijgende VROOM houdt maar één zone op, en gelijkende id's halen de ritten niet door elkaar", async () => {
+  const config = baseConfig();
+  let waits = 0;
+  const silent = { solve: async () => { waits++; throw new UpstreamError("vroom", "VROOM zwijgt", { code: "upstream_timeout", retryable: true }); } };
+  const zones = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 6 }, stops: townStops(180), options: { clusterMaxStops: 60, searchTimeS: 2 } }, config);
+  const result = await runOptimization(zones, { vroom: silent, osrm: fakeOsrm, config });
+  assert.ok(result.summary.clusters >= 3);
+  assert.equal(result.summary.assigned, 180);
+  assert.equal(waits, 1);
+
+  const stops = [{ id: "b|c", lat: DEPOT.lat - 0.05, lng: DEPOT.lng, parcels: 1 }, { id: "c", lat: DEPOT.lat - 0.4, lng: DEPOT.lng, parcels: 1 }];
+  const pair = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: [{ id: "a" }, { id: "a|b" }], stops }, config);
+  const { routes } = await runOptimization(pair, { vroom: poorVroom(), osrm: fakeOsrm, config });
+  assert.deepEqual(routes.map((r) => r.distanceM), stops.map((s) => Math.round(meters(DEPOT, s))));
 });
 
 test("de km-grens geldt op de echte weg, ook als de tabel van OSRM een korter traject geeft", async () => {
@@ -329,6 +398,14 @@ test("krappe dag: zoveel mogelijk stops, ook met een vroege start en een maximal
   assert.equal(few.summary.unassigned, 0);
   const least = Math.ceil(few.routes.reduce((s, r) => s + r.durationS, 0) / (6 * 3600));
   assert.ok(few.summary.vehiclesUsed <= least + 1, `${few.summary.vehiclesUsed} ritten, minstens ${least}`);
+});
+
+test("een stop is pas kansloos als ook de weg langs andere stops te lang is", () => {
+  // Van het vertrekpunt naar stop 2 is de snelste weg 150 km, maar langs stop 1 is het 140 km. Terug is alles 100 km.
+  const km = [[0, 60, 150], [100, 0, 80], [100, 80, 0]];
+  const count = (maxDist, closed) => hopeless(buildProblem({ V: 2, closed, cost: km, time: km, dist: km, service: [0, 0, 0], maxDist, maxWork: 1000 }));
+  assert.deepEqual([139, 140, 150].map((limit) => count(limit, false)), [1, 0, 0]);
+  assert.deepEqual([159, 160, 239, 240].map((limit) => count(limit, true)), [2, 1, 1, 0]);
 });
 
 test("valt VROOM uit, dan maakt de zoekmotor de planning van nul", async () => {

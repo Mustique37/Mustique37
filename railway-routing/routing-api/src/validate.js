@@ -177,6 +177,12 @@ export function normalizeOptimizeRequest(body, config) {
     }));
   }
 
+  // De startregels rekenen vanaf één vertrekuur en één vertrekpunt. Anders kon een wagen voor zijn eigen uur vertrekken.
+  const [first] = vehicles;
+  if (earlyStart.length && vehicles.some((v) => v.shiftStart !== first.shiftStart || v.start.lat !== first.start.lat || v.start.lng !== first.start.lng)) {
+    throw new ValidationError("options.earlyStart werkt alleen als alle vehicles op hetzelfde uur en vanaf hetzelfde punt vertrekken");
+  }
+
   // Stops.
   if (!Array.isArray(body.stops) || body.stops.length < 1) {
     throw new ValidationError("stops moet minstens één stop bevatten");

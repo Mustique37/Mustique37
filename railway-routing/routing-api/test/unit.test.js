@@ -8,7 +8,7 @@ import { makeAuthenticator } from "../src/auth.js";
 import { apportionVehicles, balancedKMeans, haversineKm, planClusters } from "../src/cluster.js";
 import { loadConfig } from "../src/config.js";
 import { JobManager, requestFingerprint } from "../src/jobs.js";
-import { sanitize } from "../src/logger.js";
+import { createLogger, sanitize } from "../src/logger.js";
 import { createApp } from "../src/server.js";
 import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
@@ -83,6 +83,15 @@ test("validatie normaliseert een geldige opdracht", () => {
   assert.equal(req.options.shiftStart, 7.5 * 3600);
   assert.equal(req.stops.length, 10);
   assert.ok(req.stops.every((s) => s.serviceS >= cfg.defaultServiceS));
+});
+
+test("validatie: een vroege start kan alleen als alle wagens samen vertrekken", () => {
+  const job = (vehicles) => ({ depot: DEPOT, vehicles, stops: [{ id: "a", ...DEPOT }], options: { earlyStart: [{ start: "05:00", minDriveMinutes: 60 }] } });
+  const config = baseConfig();
+  assert.equal(normalizeOptimizeRequest(job([{ id: "1" }, { id: "2", shiftStart: "08:00" }]), config).vehicles.length, 2);
+  for (const other of [{ shiftStart: "09:00" }, { start: { lat: DEPOT.lat + 0.1, lng: DEPOT.lng } }]) {
+    assert.throws(() => normalizeOptimizeRequest(job([{ id: "1" }, { id: "2", ...other }]), config), ValidationError);
+  }
 });
 
 test("validatie weigert dubbele id's en punten buiten België", () => {
@@ -266,9 +275,9 @@ function fakeClients() {
   return { vroom, osrm };
 }
 
-async function withServer(fn, extraConfig = {}) {
+async function withServer(fn, extraConfig = {}, extraClients = {}) {
   const config = baseConfig(extraConfig);
-  const { server } = createApp(config, { ...fakeClients(), log: { info() {}, warn() {}, error() {}, debug() {} } });
+  const { server } = createApp(config, { ...fakeClients(), log: { info() {}, warn() {}, error() {}, debug() {} }, ...extraClients });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
@@ -328,6 +337,28 @@ test("API: optimalisatie van 2.500 stops met 20 wagens, niets kwijt of dubbel", 
       assert.equal((await again.json()).jobId, jobId);
     },
     { CLUSTER_MAX_STOPS: "700", SEARCH_ENABLED: "0" },
+  );
+});
+
+test("API: een fout in de zoekmotor kost geen planning en staat met de opdracht in de log", async () => {
+  const lines = [];
+  // Een tabel waar de zoekmotor niets mee kan.
+  const osrm = { ...fakeClients().osrm, table: async (points) => ({ durations: [], distances: points.map(() => points.map(() => 1000)) }) };
+  await withServer(
+    async (base) => {
+      const stops = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, lat: 51 + i / 100, lng: 3.7 }));
+      const body = JSON.stringify({ depot: { lat: 51.05, lng: 3.72 }, vehicles: { count: 2 }, stops });
+      const { jobId } = await (await fetch(`${base}/v1/optimize`, { method: "POST", headers: auth, body })).json();
+      let job;
+      await until(async () => ["done", "failed"].includes((job = await (await fetch(`${base}/v1/jobs/${jobId}`, { headers: auth })).json()).status));
+      assert.equal(job.status, "done", JSON.stringify(job.error));
+      assert.equal(job.result.summary.engine, "vroom");
+      assert.equal(job.result.summary.assigned, 12);
+      const line = lines.map((l) => JSON.parse(l)).find((l) => l.msg === "zoekmotor mislukt");
+      assert.ok(line?.level === "error" && line.job === jobId && line.reason, JSON.stringify(line));
+    },
+    {},
+    { osrm, log: createLogger("info", (line) => lines.push(line)) },
   );
 });
 

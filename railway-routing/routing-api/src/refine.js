@@ -170,9 +170,31 @@ function fitted(problem, routes) {
   return { routes: s.snapshot(), missing: s.nAbsent };
 }
 
-/** Aantal stops dat zelfs als enige stop, rechtstreeks vanuit het vertrekpunt, in geen enkele wagen past. */
-export function hopeless({ S, N, V, start, closed, time, dist, service, load, cap, maxStops, maxDist, maxDrive, maxWork, maxEnd, lead }) {
+/** De minste meters van één punt naar elk ander punt, ook langs andere stops. */
+function fewestMeters(table, N, from) {
+  const best = new Float64Array(N).fill(Infinity);
+  const left = Array.from({ length: N }, (_, i) => i);
+  best[from] = 0;
+  while (left.length) {
+    let k = 0;
+    for (let i = 1; i < left.length; i++) if (best[left[i]] < best[left[k]]) k = i;
+    const a = left[k];
+    left[k] = left.at(-1);
+    left.pop();
+    for (const b of left) best[b] = Math.min(best[b], best[a] + table[a * N + b]);
+  }
+  return best;
+}
+
+/**
+ * Aantal stops dat zelfs als enige stop in geen enkele wagen past. De tabel geeft de km van de snelste weg: langs een andere
+ * stop kan het met minder km, dus voor de km-grens telt de kortste weg.
+ */
+export function hopeless({ S, N, V, start, closed, time, dist, distT, service, load, cap, maxStops, maxDist, maxDrive, maxWork, maxEnd, lead }) {
   let count = 0;
+  const from = [...new Set(start)];
+  const there = new Map(dist ? from.map((s) => [s, fewestMeters(dist, N, s)]) : []);
+  const home = new Map(dist && closed ? from.map((s) => [s, fewestMeters(distT, N, s)]) : []);
   for (let x = S; x < N; x++) {
     let fits = false;
     for (let r = 0; r < V && !fits; r++) {
@@ -182,7 +204,7 @@ export function hopeless({ S, N, V, start, closed, time, dist, service, load, ca
       const work = drive + service[x];
       fits =
         maxStops[r] >= 1 && drive <= maxDrive[r] && work <= maxWork[r] && (!lead || work + lead[x] <= maxEnd[r]) &&
-        (!dist || dist[out] + (closed ? dist[back] : 0) <= maxDist[r]) && (!load || load[x] <= cap[r]);
+        (!dist || there.get(start[r])[x] + (closed ? home.get(start[r])[x] : 0) <= maxDist[r]) && (!load || load[x] <= cap[r]);
     }
     if (!fits) count++;
   }
@@ -246,8 +268,8 @@ async function fewerRoutes(problem, start, ms, common) {
 /**
  * Verbeter de oplossing van één zone.
  * @param {object} p { stops, vehicles, end, options, matrix, warm: {routes, unassignedIdx}, ms, threads, signal, onProgress }
- * @returns {Promise<null|{routes:Array, unassignedIdx:number[], beaten:boolean, search:object}>} null als er geen bruikbare
- *   oplossing is; beaten als het vertrekpunt van VROOM meer stops inplande
+ * @returns {Promise<null|{routes:Array, unassignedIdx:number[], better:null|object, search:object}>} null als er geen bruikbare
+ *   oplossing is; better is het vertrekpunt zelf als dat meer stops inplande en binnen alle grenzen blijft
  */
 export async function refineZone(p) {
   const { stops, vehicles, options, matrix, warm, ms, threads, signal, onProgress, log } = p;
@@ -263,8 +285,7 @@ export async function refineZone(p) {
   // Eerst elke stop een rit, dan zo nodig minder ritten, en pas daarna zo kort mogelijk.
   const target = hopeless(problem);
   let start = await placeAll(problem, fitted(problem, theirs), target, ms * 0.5, common);
-  // Is de dag al te krap met alle wagens, dan kan er zeker geen wagen weg.
-  if (few && start.missing <= target) start = await fewerRoutes(problem, start, ms * 0.35, common);
+  if (few) start = await fewerRoutes(problem, start, ms * 0.35, common);
   if (signal?.aborted) return null;
   const { routes } = start;
   const used = routes.map((_, r) => r).filter((r) => routes[r].length);
@@ -291,10 +312,11 @@ export async function refineZone(p) {
     return null;
   }
   // Kreeg VROOM meer stops ingepland, dan telt dat alleen als zijn ritten zelf binnen alle grenzen blijven.
-  const beaten = solution.unassignedIdx.length > warm.unassignedIdx.length && !solutionProblem(scheduleRoutes(theirs, p), warm.unassignedIdx, p);
+  const own = { routes: scheduleRoutes(theirs, p), unassignedIdx: [...warm.unassignedIdx] };
+  const better = own.unassignedIdx.length < solution.unassignedIdx.length && !solutionProblem(own.routes, own.unassignedIdx, p) ? own : null;
   return {
     ...solution,
-    beaten,
+    better,
     search: { ms: Math.round(performance.now() - started), iterations: res.iterations, threads: res.threads },
   };
 }

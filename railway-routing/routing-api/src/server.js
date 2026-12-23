@@ -66,18 +66,17 @@ export function createApp(config, { vroom, osrm, log } = {}) {
     ttlMs: config.jobTtlMs,
     dataDir: config.dataDir,
     log,
-    runner: (request, { signal, onProgress, jobId }) =>
-      runOptimization(request, {
+    runner: (request, { signal, onProgress, jobId }) => {
+      const tagged = (level) => (m, f) => log[level](m, { ...f, job: jobId });
+      return runOptimization(request, {
         vroom,
         osrm,
         config,
         signal,
         onProgress,
-        log: {
-          info: (m, f) => log.info(m, { ...f, job: jobId }),
-          warn: (m, f) => log.warn(m, { ...f, job: jobId }),
-        },
-      }),
+        log: { info: tagged("info"), warn: tagged("warn"), error: tagged("error") },
+      });
+    },
   });
 
   async function handle(req, res) {
