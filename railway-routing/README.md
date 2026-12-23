@@ -197,7 +197,7 @@ Het oude `railway.json` wordt niet gebruikt: Railway vervangt het door dit TypeS
 | `SEARCH_ENABLED` | 1 | `0` zet de eigen zoekmotor uit; dan rekent alleen VROOM |
 | `SEARCH_THREADS` | hoogstens 8 | Rekenkernen van de eigen zoekmotor. Standaard het aantal kernen van de dienst, met een maximum van 8 |
 | `SEARCH_MAX_STOPS` | 3500 | Grotere deelgebieden rekent alleen VROOM uit |
-| `VROOM_TIMEOUT_MS` | 900000 | Maximale wachttijd op VROOM per deelgebied |
+| `VROOM_TIMEOUT_MS` | 900000 | Maximale wachttijd op VROOM per berekening. Komt er bij de snelle start na 8 minuten geen antwoord, dan begint de zoekmotor van nul |
 | `JOB_TTL_HOURS` | 24 | Hoe lang een resultaat bewaard blijft |
 | `ALLOWED_BOUNDS` | `2.3,49.4,6.5,51.6` | Toegelaten gebied: België met een rand |
 | `MAX_BODY_MB` | 20 | Maximale grootte van een opdracht |

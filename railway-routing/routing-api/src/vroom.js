@@ -19,8 +19,9 @@ export function createVroomClient(config) {
    * @param {object} p
    * @param {Array} p.stops    genormaliseerde stops van deze cluster
    * @param {Array} p.vehicles genormaliseerde voertuigen van deze cluster
+   * @param {number} [p.waitMs] zo lang wachten op een antwoord, hoogstens VROOM_TIMEOUT_MS
    */
-  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel, matrix }) {
+  async function solve({ stops, vehicles, depot, end, options, signal, explorationLevel, matrix, waitMs = Infinity }) {
     const useCapacity = vehicles.some((v) => v.capacity);
     const jobs = stops.map((s, i) => {
       const job = matrix
@@ -97,7 +98,7 @@ export function createVroomClient(config) {
               }
             : {}),
         },
-        timeoutMs: config.vroomTimeoutMs,
+        timeoutMs: Math.min(config.vroomTimeoutMs, waitMs),
         retries: 1,
         // Na een time-out kan VROOM nog aan de eerste aanvraag rekenen: dan niet dezelfde berekening ernaast starten.
         retryTimeout: false,

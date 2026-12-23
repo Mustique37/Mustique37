@@ -268,11 +268,13 @@ test("plant VROOM binnen de grenzen meer stops in, dan wint wie na de volledige 
   // Vier stops op één lijn, samen 59,95 km: onder de grens van 60 km, maar binnen onze marge van 100 m.
   const stops = [0.1, 0.2, 0.3, 59_950 / 144_300].map((d, i) => ({ id: `s${i}`, lat: DEPOT.lat - d, lng: DEPOT.lng, parcels: 1 }));
   const req = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 1 }, stops, options: { costMode: "distance", maxDistanceKm: 60, searchTimeS: 1 } }, config);
-  for (const [later, engine, assigned] of [[4, "vroom", 4], [1, "vroom+search", 3]]) {
+  // Valt VROOM uit bij de volledige berekening, dan blijft het geldige plan van de zoekmotor.
+  for (const [later, engine, assigned] of [[4, "vroom", 4], [1, "vroom+search", 3], [null, "vroom+search", 3]]) {
     let calls = 0;
     const vroom = {
       solve: async () => {
         const count = calls++ ? later : 4;
+        if (count === null) throw new UpstreamError("vroom", "VROOM antwoordt niet", { code: "upstream_unreachable", retryable: true });
         const stopIdx = [0, 1, 2, 3].slice(0, count);
         return { routes: [{ vehicleIdx: 0, stopIdx, arrivals: stopIdx.map(() => 0), startS: 0, endS: 0 }], unassignedIdx: [0, 1, 2, 3].slice(count) };
       },
@@ -342,6 +344,14 @@ test("valt VROOM uit, dan maakt de zoekmotor de planning van nul", async () => {
   // Kan de zoekmotor het ook niet, dan mislukt de opdracht zoals voordien.
   const windows = normalizeOptimizeRequest({ depot: DEPOT, vehicles: { count: 1 }, stops: townStops(5).map((s) => ({ ...s, timeWindow: { start: "09:00", end: "12:00" } })) }, config);
   await assert.rejects(runOptimization(windows, { vroom: down, osrm: fakeOsrm, config }), (e) => e.code === "upstream_unreachable");
+  // Neemt VROOM de vraag aan maar blijft het antwoord uit, dan wacht de snelle start één keer, hoogstens 8 minuten.
+  const waits = [];
+  const silent = { solve: async ({ waitMs }) => { waits.push(waitMs / 60_000); throw new UpstreamError("vroom", "VROOM zwijgt", { code: "upstream_timeout", retryable: true }); } };
+  const plain = normalizeOptimizeRequest({ depot: DEPOT, end: "last_stop", vehicles: { count: 2 }, stops: townStops(20), options: { searchTimeS: 1 } }, config);
+  assert.equal((await runOptimization(plain, { vroom: silent, osrm: fakeOsrm, config })).summary.assigned, 20);
+  assert.deepEqual(waits, [8]);
+  await assert.rejects(runOptimization(windows, { vroom: silent, osrm: fakeOsrm, config }), (e) => e.code === "upstream_timeout");
+  assert.ok(waits.length === 3 && waits.slice(1).every((w) => w > 17.9 && w <= 18), waits.join(" "));
 });
 
 test("probleem van een zone: eigen kostentabel, lading en vaste kost", async () => {

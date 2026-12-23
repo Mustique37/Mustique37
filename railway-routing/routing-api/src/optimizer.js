@@ -6,6 +6,10 @@ import { MARGIN_S, refineZone, searchBudgetMs, searchObstacle } from "./refine.j
 export const MAX_STOPS_THREE_TABLES = 3500;
 // Zoveel tijd krijgen alle berekeningen samen; de app wacht hoogstens 20 minuten, met de wachtrij erbij.
 const TOTAL_MS = 14 * 60_000;
+// Zwijgt VROOM, dan wacht de snelle start hoogstens zo lang en neemt de zoekmotor het over. Een volledige berekening mag zoveel
+// langer duren dan de tijd die nog rest: de eerste oplossing van een grote zone valt buiten de tijd die VROOM krijgt.
+const QUICK_WAIT_MS = 8 * 60_000;
+const EXTRA_WAIT_MS = 4 * 60_000;
 
 const fmtClock = (s) => {
   if (s === null || s === undefined || !Number.isFinite(s)) return null;
@@ -205,14 +209,30 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     // VROOM krijgt dezelfde tabellen mee. Dat spaart een tweede berekening in OSRM, en een adres zonder weg houdt de rest
     // niet tegen. Zonder tabellen vraagt VROOM de rijtijden zelf op.
     const matrix = table;
-    const solveZone = async (zoneVehicles, zoneOptions = options, explorationLevel = undefined) => {
+    const solveZone = async (zoneVehicles, zoneOptions = options, explorationLevel = undefined, quick = false) => {
       const limited = { ...zoneOptions, timeLimitS: zoneOptions.timeLimitS ? Math.min(zoneOptions.timeLimitS, leftS()) : zoneOptions.timeLimitS };
+      const solve = (level) => {
+        const waitMs = Math.min(quick ? QUICK_WAIT_MS : Infinity, leftS() * 1000 + EXTRA_WAIT_MS);
+        return vroom.solve({ stops: cStops, vehicles: zoneVehicles, depot, end, options: limited, signal, matrix, explorationLevel: level, waitMs });
+      };
       try {
-        return await vroom.solve({ stops: cStops, vehicles: zoneVehicles, depot, end, options: limited, signal, matrix, explorationLevel });
+        return await solve(explorationLevel);
       } catch (err) {
         if (err.code === "cancelled" || !(err instanceof UpstreamError) || !err.retryable) throw err;
+        // Zwijgt VROOM bij de snelle start, dan neemt de zoekmotor het over.
+        if (quick && err.code === "upstream_timeout") throw err;
         log?.warn("zone opnieuw met lager zoekniveau", { zone: n + 1, reason: err.code });
-        return vroom.solve({ stops: cStops, vehicles: zoneVehicles, depot, end, options: limited, signal, explorationLevel: 0, matrix });
+        return solve(0);
+      }
+    };
+    // Een extra poging om de oplossing beter te maken. Lukt ze niet, dan blijft de oplossing die er al is.
+    const extra = async (zoneVehicles, zoneOptions) => {
+      try {
+        return await solveZone(zoneVehicles, zoneOptions);
+      } catch (err) {
+        if (err.code === "cancelled") throw err;
+        log?.warn("extra berekening mislukt", { zone: n + 1, reason: err.code ?? err.name });
+        return null;
       }
     };
     let solution = null;
@@ -222,7 +242,7 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       // Een snelle oplossing van VROOM als vertrekpunt; de zoekmotor doet het echte werk.
       let warm;
       try {
-        warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2));
+        warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2), true);
       } catch (err) {
         if (err.code === "cancelled") throw err;
         // Zonder VROOM begint de zoekmotor van nul: een storing daar kost zo geen planning.
@@ -265,24 +285,30 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
         solution = null;
       }
     } else log?.info("zone zonder zoekmotor", { zone: n + 1, reason: obstacle });
-    if (solution) {
-      // Klaar: de zoekmotor bewaakt alle grenzen en de verdeling van het werk zelf.
-    } else if (options.maxRouteDurationS && options.earlyStart?.length) {
-      // Twee stappen: eerst bepalen welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn
-      // vertrekuur, hoogstens maxRouteDurationS lang. Zo is een rit die om 05:00 vertrekt ook vroeger klaar.
-      const quick = { ...options, timeLimitS: Math.min(options.timeLimitS ?? 300, 300) };
-      const first = await solveZone(cVehicles, quick, Math.min(options.explorationLevel, 2));
-      finalVehicles = startClasses(cVehicles, first.routes, { ...options, maxRouteDurationS: longestS });
-      solution = await solveZone(finalVehicles);
-    } else {
-      finalVehicles = withinDay(cVehicles);
-      solution = await solveZone(finalVehicles);
+    // Zonder oplossing van de zoekmotor rekent VROOM volledig. Anders is de zone klaar: de zoekmotor bewaakt alle grenzen en de
+    // verdeling van het werk zelf.
+    if (!solution) {
+      try {
+        if (options.maxRouteDurationS && options.earlyStart?.length) {
+          // Twee stappen: eerst bepalen welke ritten vroeg vertrekken, daarna krijgt elke wagen het venster van zijn
+          // vertrekuur, hoogstens maxRouteDurationS lang. Zo is een rit die om 05:00 vertrekt ook vroeger klaar.
+          const quick = { ...options, timeLimitS: Math.min(options.timeLimitS ?? 300, 300) };
+          const first = await solveZone(cVehicles, quick, Math.min(options.explorationLevel, 2));
+          finalVehicles = startClasses(cVehicles, first.routes, { ...options, maxRouteDurationS: longestS });
+        } else finalVehicles = withinDay(cVehicles);
+        solution = await solveZone(finalVehicles);
+      } catch (err) {
+        // Een storing bij VROOM kost geen planning als de zoekmotor er al een had.
+        if (err.code === "cancelled" || !spare?.routes.length) throw err;
+        log?.warn("volledige berekening mislukt, de ritten van de zoekmotor blijven", { zone: n + 1, reason: err.code ?? err.name });
+        solution = spare;
+      }
     }
     // De balans is een voorkeur, geen harde grens. Blijven er stops over terwijl alleen de balans een maximum aantal
     // stops per rit oplegt, dan opnieuw zonder dat maximum, en de oplossing met de meeste ingeplande stops houden.
     if (!solution.search && solution.unassignedIdx.length > 0 && options.mode === "all_vehicles" && options.balanceTolerance != null && !options.maxStopsPerRoute) {
-      const free = await solveZone(finalVehicles, { ...options, balanceTolerance: null });
-      if (free.unassignedIdx.length < solution.unassignedIdx.length) {
+      const free = await extra(finalVehicles, { ...options, balanceTolerance: null });
+      if (free && free.unassignedIdx.length < solution.unassignedIdx.length) {
         log?.info("balans losgelaten om meer stops in te plannen", { zone: n + 1, voor: solution.unassignedIdx.length, na: free.unassignedIdx.length });
         solution = free;
         balanceRelaxedZones++;
@@ -291,8 +317,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     // "Alle wagens": met de rit van en naar het depot in de kost kiest VROOM soms minder wagens. Dan nog eens met
     // hoogstens het gemiddelde aantal stops per wagen, zodat iedereen rijdt, zolang er niet meer stops overblijven.
     if (!solution.search && options.mode === "all_vehicles" && depotWeight > 0 && cStops.length >= cVehicles.length && solution.routes.length < cVehicles.length) {
-      const spread = await solveZone(finalVehicles, { ...options, balanceTolerance: 0 });
-      if (spread.unassignedIdx.length <= solution.unassignedIdx.length && spread.routes.length > solution.routes.length) {
+      const spread = await extra(finalVehicles, { ...options, balanceTolerance: 0 });
+      if (spread && spread.unassignedIdx.length <= solution.unassignedIdx.length && spread.routes.length > solution.routes.length) {
         log?.info("verdeeld over meer wagens", { zone: n + 1, voor: solution.routes.length, na: spread.routes.length });
         solution = spread;
       }

@@ -109,6 +109,9 @@ test("VROOM: na een time-out niet dezelfde berekening ernaast starten", async ()
     const job = { stops: [{ ...DEPOT, serviceS: 60, parcels: 1 }], vehicles: [{ start: DEPOT, shiftStart: 0, shiftEnd: 86_340, capacity: null }], depot: DEPOT, end: "depot", options: {} };
     await assert.rejects(vroom.solve(job), (e) => e.code === "upstream_timeout");
     assert.equal(requests, 1);
+    const started = Date.now();
+    await assert.rejects(vroom.solve({ ...job, waitMs: 50 }), (e) => e.code === "upstream_timeout");
+    assert.ok(Date.now() - started < 900, "korter wachten dan de grens van de dienst");
   } finally {
     srv.closeAllConnections();
     srv.close();
