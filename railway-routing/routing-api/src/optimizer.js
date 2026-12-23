@@ -1,6 +1,6 @@
 import { planClusters } from "./cluster.js";
 import { UpstreamError } from "./http.js";
-import { refineZone, searchBudgetMs, searchObstacle } from "./refine.js";
+import { MARGIN_S, refineZone, searchBudgetMs, searchObstacle } from "./refine.js";
 
 // Met drie tabellen (rijtijd, afstand, kost) past een grotere zone niet meer in de aanvraag aan VROOM.
 export const MAX_STOPS_THREE_TABLES = 3500;
@@ -171,6 +171,9 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     return roads.get(key);
   };
   const limitM = (options.maxFirstToLastKm ?? options.maxDistanceKm ?? Infinity) * 1000;
+  // Zo lang duurt een rit hoogstens. De terugweg naar het vertrekpunt kan op de echte weg iets langer zijn dan in de tabel.
+  const longestS = options.maxRouteDurationS ? options.maxRouteDurationS - (end === "depot" ? MARGIN_S : 0) : Infinity;
+  const withinDay = (list) => list.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + longestS) }));
 
   const routes = [];
   const unassigned = [];
@@ -218,10 +221,8 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
     if (!obstacle) {
       // Een snelle oplossing van VROOM als vertrekpunt; de zoekmotor doet het echte werk.
       let warm;
-      const longest = options.maxRouteDurationS ?? Infinity;
-      const quickVehicles = cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + longest) }));
       try {
-        warm = await solveZone(quickVehicles, { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2));
+        warm = await solveZone(withinDay(cVehicles), { ...options, timeLimitS: Math.min(options.timeLimitS ?? 60, 60) }, Math.min(options.explorationLevel, 2));
       } catch (err) {
         if (err.code === "cancelled") throw err;
         // Zonder VROOM begint de zoekmotor van nul: een storing daar kost zo geen planning.
@@ -271,13 +272,11 @@ export async function runOptimization(request, { vroom, osrm, config, signal, on
       // vertrekuur, hoogstens maxRouteDurationS lang. Zo is een rit die om 05:00 vertrekt ook vroeger klaar.
       const quick = { ...options, timeLimitS: Math.min(options.timeLimitS ?? 300, 300) };
       const first = await solveZone(cVehicles, quick, Math.min(options.explorationLevel, 2));
-      finalVehicles = startClasses(cVehicles, first.routes, options);
-      solution = await solveZone(finalVehicles);
-    } else if (options.maxRouteDurationS) {
-      finalVehicles = cVehicles.map((v) => ({ ...v, shiftEnd: Math.min(v.shiftEnd, v.shiftStart + options.maxRouteDurationS) }));
+      finalVehicles = startClasses(cVehicles, first.routes, { ...options, maxRouteDurationS: longestS });
       solution = await solveZone(finalVehicles);
     } else {
-      solution = await solveZone(cVehicles);
+      finalVehicles = withinDay(cVehicles);
+      solution = await solveZone(finalVehicles);
     }
     // De balans is een voorkeur, geen harde grens. Blijven er stops over terwijl alleen de balans een maximum aantal
     // stops per rit oplegt, dan opnieuw zonder dat maximum, en de oplossing met de meeste ingeplande stops houden.

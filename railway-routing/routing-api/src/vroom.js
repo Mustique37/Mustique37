@@ -1,4 +1,5 @@
 import { requestJson, UpstreamError } from "./http.js";
+import { MARGIN_M, MARGIN_S } from "./refine.js";
 
 // Client voor VROOM (vroom-express). Bouwt het probleem op met enkel coördinaten
 // en volgnummers: geen namen, adressen of telefoonnummers gaan naar VROOM.
@@ -55,9 +56,9 @@ export function createVroomClient(config) {
       }
       if (useCapacity) vehicle.capacity = [v.capacity ?? 1_000_000];
       if (maxTasks) vehicle.max_tasks = maxTasks;
-      if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS;
-      if (matrix && options.maxFirstToLastKm) vehicle.max_distance = options.maxFirstToLastKm * 1000;
-      else if (options.maxDistanceKm) vehicle.max_distance = options.maxDistanceKm * 1000;
+      if (options.maxDrivingTimeS) vehicle.max_travel_time = options.maxDrivingTimeS - MARGIN_S;
+      const km = (matrix && options.maxFirstToLastKm) || options.maxDistanceKm;
+      if (km) vehicle.max_distance = km * 1000 - MARGIN_M;
       // Kost op km: de eigen kostentabel in meters telt dan als kost. per_hour en per_km mogen er niet bij (VROOM
       // weigert per_hour en negeert per_km). Zonder eigen tabel: 1 per meter. Anders 1 per seconde, de standaard.
       if (distanceCost && !matrix?.costs) vehicle.costs = { per_hour: 0, per_km: 1000 };

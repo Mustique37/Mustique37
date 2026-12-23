@@ -6,8 +6,8 @@ import { buildProblem, evaluate, Search } from "./search.js";
 // even lang duren als een rit met veel stops dichtbij.
 
 // De tabel en de route van OSRM ronden elk traject anders af. Blijf daarom een fractie onder een grens in km of rijtijd.
-const MARGIN_S = 60;
-const MARGIN_M = 100;
+export const MARGIN_S = 60;
+export const MARGIN_M = 100;
 
 // Zoektijd volgens het zoekniveau van de opdracht: milliseconden per stop, met een maximum voor de hele opdracht.
 const BUDGETS = [

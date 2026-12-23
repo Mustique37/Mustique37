@@ -369,8 +369,9 @@ test("VROOM krijgt maximale afstand, rijtijd en balans per wagen mee, zonder sto
     );
     await createVroomClient(config).solve({ stops: req.stops, vehicles: req.vehicles, depot: req.depot, end: req.end, options: req.options });
     assert.equal(captured.jobs.length, 10);
-    assert.equal(captured.vehicles[0].max_distance, 500_000);
-    assert.equal(captured.vehicles[0].max_travel_time, 36_000);
+    // Net onder de grens: de echte weg wijkt door afronding een fractie af van de tabel.
+    assert.equal(captured.vehicles[0].max_distance, 499_900);
+    assert.equal(captured.vehicles[0].max_travel_time, 35_940);
     assert.equal(captured.vehicles[0].max_tasks, Math.ceil(5 * 1.1));
     assert.equal(JSON.stringify(captured).includes("stop-"), false);
 
@@ -443,7 +444,7 @@ test("eerste-tot-laatste-km: vertrekpunt op 0 km, echte rijtijden, VROOM krijgt 
     assert.equal(captured.jobs[0].location_index, 2);
     assert.equal(captured.jobs[0].location, undefined);
     assert.deepEqual(captured.vehicles.map((v) => [v.start_index, v.end_index]), [[0, 0], [0, 0], [1, 1]]);
-    assert.equal(captured.vehicles[0].max_distance, 193_000);
+    assert.equal(captured.vehicles[0].max_distance, 192_900);
     assert.ok(captured.matrices.car.durations && captured.matrices.car.distances);
   } finally {
     srv.close();
@@ -571,7 +572,7 @@ test("hoogstens 12 uur per rit: tweede stap met een vast venster per vertrekuur"
   calls.length = 0;
   await runOptimization(plain, { vroom, osrm, config });
   assert.equal(calls.length, 1, "zonder vroege start volstaat één berekening");
-  assert.deepEqual(calls[0].windows[0], [at(7, 0), at(17, 0), false]);
+  assert.deepEqual(calls[0].windows[0], [at(7, 0), at(16, 59), false], "terug naar het depot: een minuut marge voor de terugweg");
 });
 
 test("balans is een voorkeur: blijven er stops over door de balans, dan opnieuw zonder maximum per rit", async () => {
