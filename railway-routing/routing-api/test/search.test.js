@@ -134,6 +134,22 @@ test("rekendraden: beter dan het vertrekpunt, eerlijk verdeeld, en een deel van 
   assert.deepEqual(lines, [["rekendraden uitgevallen", 2, "TypeError"], ["rekendraden uitgevallen", 2, "DataCloneError"]]);
 });
 
+test("een slecht vertrekpunt laat niemand omrijden om aan genoeg werktijd te komen", async () => {
+  const stops = townStops(60, 3);
+  const { durations, distances } = await fakeOsrm.table([DEPOT, ...stops]);
+  const problem = buildProblem({ V: 4, cost: distances, time: durations, service: [0, ...stops.map(() => 120)] });
+  const all = stops.map((_, i) => i + 1);
+  const spread = Array.from({ length: 4 }, (_, r) => all.filter((x) => x % 4 === r));
+  const cost = [];
+  // Van nul, met alle stops kriskras verdeeld, en met alles in één rit.
+  for (const warm of [null, spread, [all, [], [], []]]) {
+    const res = await improve(problem, { warm, threads: 2, groups: 1, iterations: 12_000, epochs: 12, balance: { tolerance: 0.05, weight: 40, low: 12, empty: 1_000_000, useAll: true } });
+    assert.ok(res.routes.every((l) => l.length), "iedereen rijdt");
+    cost.push(res.evaluation.cost);
+  }
+  assert.ok(Math.max(...cost) < Math.min(...cost) * 1.05, cost.join(" "));
+});
+
 test("band en groepen: gemiddelde werktijd met speling, elke wagen in precies één groep", async () => {
   const stops = townStops(40);
   const { durations, distances } = await fakeOsrm.table([DEPOT, ...stops]);
