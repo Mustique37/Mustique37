@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bandAround, improve, splitVehicles } from "../src/improve.js";
+import { bandAround, costPerStop, improve, splitVehicles } from "../src/improve.js";
 import { bandPenalty, buildProblem, evaluate, makeRng, neighbours, Search } from "../src/search.js";
 import { DEPOT, fakeOsrm, meters, townStops } from "./helpers.js";
 
@@ -148,6 +148,23 @@ test("een slecht vertrekpunt laat niemand omrijden om aan genoeg werktijd te kom
     cost.push(res.evaluation.cost);
   }
   assert.ok(Math.max(...cost) < Math.min(...cost) * 1.05, cost.join(" "));
+});
+
+test("een onbereikbaar adres of een krappe dag maakt de ritten van de andere stops niet slechter", async () => {
+  const stops = townStops(80, 9);
+  const { durations, distances } = await fakeOsrm.table([DEPOT, ...stops]);
+  const cut = (m, far) => m.map((row, a) => row.map((v, b) => (a !== b && (a === 80 || b === 80) ? far : v)));
+  const make = (d, t) => buildProblem({ V: 5, cost: d, time: t, service: [0, ...stops.map(() => 300)], maxWork: 40_000 });
+  const without = (m) => m.slice(0, 80).map((row) => row.slice(0, 80));
+  const plain = buildProblem({ V: 5, cost: without(distances), time: without(durations), service: [0, ...stops.slice(1).map(() => 300)], maxWork: 40_000 });
+  const lost = make(cut(distances, 10_000_000), cut(durations, 864_000));
+  assert.ok(Math.abs(costPerStop(lost, null) / costPerStop(plain, null) - 1) < 0.1, "de maat zonder vertrekpunt");
+  const warm = Array.from({ length: 5 }, (_, r) => stops.map((_, i) => i + 1).filter((x) => x < 80 && x % 5 === r));
+  assert.equal(costPerStop(lost, warm), costPerStop(plain, warm), "de maat met een vertrekpunt");
+  const run = (problem) => improve(problem, { warm, threads: 2, groups: 1, iterations: 10_000, epochs: 10 });
+  const [a, b] = [await run(plain), await run(lost)];
+  assert.equal(b.evaluation.missing, 1);
+  assert.ok(b.evaluation.cost < a.evaluation.cost * 1.03, `${b.evaluation.cost} tegen ${a.evaluation.cost}`);
 });
 
 test("band en groepen: gemiddelde werktijd met speling, elke wagen in precies één groep", async () => {

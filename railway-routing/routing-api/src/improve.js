@@ -158,17 +158,32 @@ const absentOf = (problem, routes) => {
   return out;
 };
 
-/** Gemiddelde kost per stop: de maat voor de temperatuur, zodat ze past bij km of seconden, stad of platteland. */
-function costPerStop(problem, warm) {
-  const n = Math.max(1, problem.N - problem.S);
-  if (warm && absentOf(problem, warm).length === 0) {
-    const c = evaluate(problem, warm, null).cost / n;
+const DAY_S = 86_400;
+
+/**
+ * Gemiddelde kost per stop: de maat voor de temperatuur, zodat ze past bij km of seconden, stad of platteland. Uit het
+ * vertrekpunt als dat minstens het deel `share` van de stops inplant, anders uit de weg naar de dichtste buren. Trajecten
+ * langer dan een dag tellen niet mee: zo staat een onbereikbaar adres in de tabel, en één zo'n adres zou de zoektocht voor
+ * alle andere stops te wild maken.
+ */
+export function costPerStop(problem, warm, share = 0.5) {
+  const { N, S, cost, time, nbr, nk } = problem;
+  const placed = warm ? warm.reduce((s, list) => s + list.length, 0) : 0;
+  if (placed && placed >= share * (N - S)) {
+    const c = evaluate(problem, warm, null).cost / placed;
     if (c > 0) return c;
   }
-  let s = 0;
-  const m = Math.min(4, problem.nk);
-  for (let x = problem.S; x < problem.N; x++) for (let j = 0; j < m; j++) s += problem.cost[x * problem.N + problem.nbr[x * problem.nk + j]];
-  return Math.max(1, (2 * s) / Math.max(1, m * n));
+  let sum = 0;
+  let pairs = 0;
+  for (let x = S; x < N; x++) {
+    for (let j = 0; j < Math.min(4, nk); j++) {
+      const at = x * N + nbr[x * nk + j];
+      if (time[at] >= DAY_S) continue;
+      sum += cost[at];
+      pairs++;
+    }
+  }
+  return Math.max(1, (2 * sum) / Math.max(1, pairs));
 }
 
 /**
@@ -245,7 +260,8 @@ export async function improve(problem, o = {}) {
     const e = evaluate(problem, warm, band);
     if (e.ok) champion = { routes: warm, total: e.total };
   }
-  const scale = costPerStop(problem, warm);
+  // De gewichten van stops zonder rit zijn afgesteld op de weg naar de buren, tenzij alles al een plaats heeft.
+  const scale = costPerStop(problem, warm, absent ? 1 : 0.5);
   const params = { ...o.params };
   if (absent) {
     params.base = absent.base * scale;
