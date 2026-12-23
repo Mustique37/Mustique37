@@ -241,10 +241,10 @@ Een opdracht met `status: "failed"` heeft dezelfde vorm in `error`. Mogelijke co
 
 | `error.code` | Betekenis |
 |---|---|
-| `optimization_failed` | VROOM kon een deelgebied niet oplossen |
+| `optimization_failed` | VROOM kon een deelgebied niet oplossen en de eigen zoekmotor kon het niet overnemen |
 | `upstream_timeout`, `upstream_unreachable`, `upstream_error` | VROOM of OSRM antwoordde niet op tijd of niet correct |
 | `accounting_error` | De eindcontrole vond een ontbrekende of dubbele stop. Het resultaat wordt dan niet vrijgegeven |
-| `interrupted` | De dienst werd herstart tijdens de berekening |
+| `interrupted` | De dienst viel uit tijdens de berekening |
 | `internal_error` | Onverwachte fout |
 
 Bij een 5xx, een time-out, een niet bereikbare API of een mislukte opdracht valt Lovable terug op de interne optimalisatie.
