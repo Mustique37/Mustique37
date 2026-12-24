@@ -14,7 +14,7 @@ De routing-api is de enige publieke dienst. Ze praat via het private Railway-net
 
 | Methode | Pad | Sleutel | Doel |
 |---|---|---|---|
-| GET | `/health` | nee | Leeft de dienst? Altijd `{"status":"ok","version":"1.1.0"}`, zonder andere details |
+| GET | `/health` | nee | Leeft de dienst? Altijd `{"status":"ok","version":"1.2.0"}`, zonder andere details |
 | GET | `/v1/status` | ja | Status van de API, VROOM en OSRM, met de limieten |
 | POST | `/v1/optimize` | ja | Nieuwe optimalisatie starten, asynchroon |
 | GET | `/v1/jobs/{jobId}` | ja | Voortgang en resultaat van een opdracht |
@@ -25,7 +25,7 @@ De routing-api is de enige publieke dienst. Ze praat via het private Railway-net
 
 ```json
 {
-  "api": { "ok": true, "version": "1.1.0", "uptimeS": 3600,
+  "api": { "ok": true, "version": "1.2.0", "uptimeS": 3600,
            "jobs": { "queued": 0, "running": 1, "stored": 4, "persistent": true } },
   "vroom": { "ok": true, "latencyMs": 12, "error": null },
   "osrm": { "ok": true, "latencyMs": 8, "error": null, "dataVersion": "..." },
@@ -232,6 +232,8 @@ Wegafstand en rijtijd langs punten in een vaste volgorde, zonder te optimalisere
 ```
 
 Antwoord: `{ "distanceM": 23100, "durationS": 1500, "drivingS": 1500, "legs": [ { "distanceM": 23100, "durationS": 1500 } ], "geometry": null }`. `drivingS` is dezelfde rijtijd als `durationS`, onder de naam die ook in de routes van `/v1/optimize` staat.
+
+Met `includeGeometry: true` komt de weglijn mee als lijst `[lng, lat]`. Standaard is dat een vereenvoudigde lijn, genoeg voor een overzicht. Met `"geometryDetail": "full"` volgt ze elke bocht, hoogstens 5 meter naast de weg, voor een kaart waarop iemand kan inzoomen. Dat kan met hoogstens 500 punten per vraag.
 
 ## Fouten
 

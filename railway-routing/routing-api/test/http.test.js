@@ -101,6 +101,37 @@ test("OSRM: een grote tabel komt in stukken, hoogstens drie tegelijk, en een paa
   }
 });
 
+test("OSRM: de weglijn is vereenvoudigd, of volgt op vraag elke bocht, ook over de delen van een lange route heen", async () => {
+  const asked = [];
+  let long = 0;
+  // Elk traject maakt halfweg een bocht van ruim 100 meter en heeft een punt van een meter naast de weg.
+  const srv = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://osrm");
+    asked.push(url.searchParams.get("overview"));
+    const pts = decodeURIComponent(url.pathname).split("/").at(-1).split(";").map((p) => p.split(",").map(Number));
+    const line = pts.slice(1).flatMap(([lng, lat], i) => [[lng + 0.00031, pts[i][1] + 0.001], [lng + 0.0015, pts[i][1] + 0.005], [lng, lat]]);
+    const routes = [{ legs: pts.slice(1).map(() => ({ distance: 1000, duration: 60 })), ...(url.searchParams.get("geometries") ? { geometry: { coordinates: [...Array(long).fill(pts[0]), pts[0], ...line] } } : {}) }];
+    res.end(JSON.stringify({ code: "Ok", routes }));
+  });
+  try {
+    const osrm = createOsrmClient({ ...baseConfig({ OSRM_URL: `http://127.0.0.1:${await listen(srv)}` }), osrmMaxRoutePoints: 3 });
+    const points = Array.from({ length: 5 }, (_, i) => ({ lat: 50 + i / 100, lng: 4 }));
+    assert.equal((await osrm.route(points)).geometry, null);
+    const simple = await osrm.route(points, { includeGeometry: true });
+    assert.equal(simple.geometry.length, 13, "ongewijzigd zoals OSRM ze geeft, en het punt tussen twee delen telt één keer");
+    const full = await osrm.route(points, { includeGeometry: true, fullGeometry: true });
+    assert.deepEqual(full.geometry, simple.geometry.filter((_, i) => i % 3 !== 1), "alleen het punt dat niets toevoegt, valt weg");
+    assert.deepEqual([full.distanceM, full.durationS, full.legs.length], [4000, 240, 4]);
+    assert.deepEqual(asked, ["false", "false", "simplified", "simplified", "full", "full"]);
+    long = 200_000;
+    assert.ok((await osrm.route(points, { includeGeometry: true })).geometry.length > 2 * long, "een zeer lange lijn komt volledig aan");
+    assert.ok((await osrm.route(points, { includeGeometry: true, fullGeometry: true })).geometry.length < 20);
+  } finally {
+    srv.closeAllConnections();
+    srv.close();
+  }
+});
+
 test("VROOM: na een time-out niet dezelfde berekening ernaast starten", async () => {
   let requests = 0;
   const srv = http.createServer(() => requests++);
