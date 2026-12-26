@@ -7,10 +7,11 @@ import test from "node:test";
 import { makeAuthenticator } from "../src/auth.js";
 import { apportionVehicles, balancedKMeans, haversineKm, planClusters } from "../src/cluster.js";
 import { loadConfig } from "../src/config.js";
+import { thinLine } from "../src/geometry.js";
 import { JobManager, requestFingerprint } from "../src/jobs.js";
 import { createLogger, sanitize } from "../src/logger.js";
 import { createApp } from "../src/server.js";
-import { normalizeOptimizeRequest, ValidationError } from "../src/validate.js";
+import { normalizeOptimizeRequest, normalizeRouteRequest, ValidationError } from "../src/validate.js";
 import { createVroomClient } from "../src/vroom.js";
 import { applyStartRules, earliestServiceS, firstToLastMatrix, runOptimization, startClasses } from "../src/optimizer.js";
 import { until } from "./helpers.js";
@@ -107,6 +108,40 @@ test("validatie weigert dubbele id's en punten buiten België", () => {
       ),
     /buiten het toegelaten gebied/,
   );
+});
+
+test("route: de weglijn is standaard vereenvoudigd, en een onbekende keuze geeft uitleg", () => {
+  const ask = (extra) => normalizeRouteRequest({ points: [DEPOT, { lat: 50.9, lng: 4.1 }], ...extra }, baseConfig());
+  assert.deepEqual([ask({}).includeGeometry, ask({}).fullGeometry], [false, false]);
+  assert.equal(ask({ includeGeometry: true, geometryDetail: "simplified" }).fullGeometry, false);
+  assert.equal(ask({ includeGeometry: true, geometryDetail: "full" }).fullGeometry, true);
+  assert.throws(() => ask({ geometryDetail: "alles" }), /geometryDetail/);
+  const many = Array.from({ length: 501 }, () => DEPOT);
+  assert.equal(ask({ points: many }).points.length, 501);
+  assert.throws(() => ask({ points: many, geometryDetail: "full" }), /hoogstens 500 punten/);
+});
+
+test("weglijn uitdunnen: nergens verder dan de grens van de echte weg, begin, einde en een doodlopende straat blijven", () => {
+  // Een bochtige weg van 4.000 punten, met halfweg een straat in en langs dezelfde weg terug.
+  const road = Array.from({ length: 4000 }, (_, i) => [4 + i * 0.0001, 50.8 + Math.sin(i / 60) * 0.004]);
+  road.splice(2000, 0, [road[2000][0], 50.9], [road[2000][0], road[2000][1]]);
+  const thin = thinLine(road, 5);
+  assert.deepEqual([thin[0], thin.at(-1)], [road[0], road.at(-1)]);
+  assert.ok(thin.length < 500, `${thin.length} punten`);
+  assert.ok(thin.some((p) => p[1] === 50.9), "het einde van de doodlopende straat");
+  const scale = Math.cos((50.8 * Math.PI) / 180);
+  const xy = (p) => [p[0] * 111_195 * scale, p[1] * 111_195];
+  const off = (p, a, b) => {
+    const [x, y, ax, ay, bx, by] = [...xy(p), ...xy(a), ...xy(b)];
+    const l = (bx - ax) ** 2 + (by - ay) ** 2;
+    const s = l ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l)) : 0;
+    return Math.hypot(x - ax - s * (bx - ax), y - ay - s * (by - ay));
+  };
+  for (const p of road) assert.ok(thin.slice(1).some((q, i) => off(p, thin[i], q) <= 5.1), `${p} ligt te ver van de lijn`);
+  assert.deepEqual(thinLine([], 5), []);
+  assert.deepEqual(thinLine([[4, 50], [4, 50]], 5), [[4, 50], [4, 50]]);
+  // Rondrit: begin en einde vallen samen, de lijn ertussen mag niet verdwijnen.
+  assert.equal(thinLine([[4, 50], [4.1, 50], [4.1, 50.1], [4, 50]], 5).length, 4);
 });
 
 test("clustering: 2.500 stops, compacte en gebalanceerde zones", () => {
@@ -337,6 +372,26 @@ test("API: optimalisatie van 2.500 stops met 20 wagens, niets kwijt of dubbel", 
       assert.equal((await again.json()).jobId, jobId);
     },
     { CLUSTER_MAX_STOPS: "700", SEARCH_ENABLED: "0" },
+  );
+});
+
+test("API: de route langs een vaste volgorde, met de weglijn in de gevraagde nauwkeurigheid", async () => {
+  const asked = [];
+  const route = async (points, { includeGeometry, fullGeometry }) => {
+    asked.push([includeGeometry, fullGeometry]);
+    return { distanceM: 1000.4, durationS: 60.6, legs: [{ distanceM: 1000.4, durationS: 60.6 }], geometry: includeGeometry ? points.map((p) => [p.lng, p.lat]) : null };
+  };
+  await withServer(
+    async (base) => {
+      const post = (body) => fetch(`${base}/v1/route`, { method: "POST", headers: auth, body: JSON.stringify({ points: [DEPOT, { lat: 50.9, lng: 4.1 }], ...body }) });
+      assert.deepEqual(await (await post({})).json(), { distanceM: 1000, durationS: 61, drivingS: 61, legs: [{ distanceM: 1000, durationS: 61 }], geometry: null });
+      assert.equal((await (await post({ includeGeometry: true })).json()).geometry.length, 2);
+      assert.equal((await post({ includeGeometry: true, geometryDetail: "full" })).status, 200);
+      assert.equal((await post({ includeGeometry: true, geometryDetail: 5 })).status, 400);
+      assert.deepEqual(asked, [[false, false], [true, false], [true, true]]);
+    },
+    {},
+    { osrm: { ...fakeClients().osrm, route } },
   );
 });
 

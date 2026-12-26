@@ -9,7 +9,7 @@ import { createOsrmClient } from "./osrm.js";
 import { normalizeOptimizeRequest, normalizeRouteRequest, ValidationError } from "./validate.js";
 import { createVroomClient } from "./vroom.js";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -133,8 +133,8 @@ export function createApp(config, { vroom, osrm, log } = {}) {
 
     if (req.method === "POST" && url.pathname === "/v1/route") {
       const body = await readJson(req, config.maxBodyBytes);
-      const { points, includeGeometry } = normalizeRouteRequest(body, config);
-      const road = await osrm.route(points, { includeGeometry });
+      const { points, includeGeometry, fullGeometry } = normalizeRouteRequest(body, config);
+      const road = await osrm.route(points, { includeGeometry, fullGeometry });
       return send(res, 200, {
         distanceM: Math.round(road.distanceM),
         durationS: Math.round(road.durationS),

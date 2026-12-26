@@ -255,6 +255,9 @@ export function normalizeOptimizeRequest(body, config) {
   };
 }
 
+// Elke bocht van honderden stops kan honderdduizenden punten zijn. Meer dan dit heeft één kaart nooit nodig.
+const MAX_FULL_POINTS = 500;
+
 export function normalizeRouteRequest(body, config) {
   if (!body || typeof body !== "object" || !Array.isArray(body.points)) {
     throw new ValidationError("points moet een lijst met punten zijn");
@@ -263,5 +266,10 @@ export function normalizeRouteRequest(body, config) {
     throw new ValidationError(`Een route heeft 2 tot ${config.osrmMaxRoutePoints} punten`);
   }
   const points = body.points.map((p, i) => checkPoint(p, `points[${i}]`, config.bounds));
-  return { points, includeGeometry: body.includeGeometry === true };
+  const detail = body.geometryDetail ?? "simplified";
+  if (detail !== "simplified" && detail !== "full") throw new ValidationError('geometryDetail moet "simplified" of "full" zijn');
+  if (detail === "full" && points.length > MAX_FULL_POINTS) {
+    throw new ValidationError(`Met geometryDetail "full" heeft een route hoogstens ${MAX_FULL_POINTS} punten`);
+  }
+  return { points, includeGeometry: body.includeGeometry === true, fullGeometry: detail === "full" };
 }

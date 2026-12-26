@@ -1,4 +1,8 @@
+import { thinLine } from "./geometry.js";
 import { requestJson, UpstreamError } from "./http.js";
+
+// Op de kaart valt 5 meter pas op tussen de huizen, en de lijn wordt er een stuk kleiner door.
+const FULL_TOLERANCE_M = 5;
 
 // Client voor OSRM: gezondheid en echte wegafstanden over het wegennet.
 export function createOsrmClient(config, { tablePairs = 1_000_000, tableParallel = 3, routeRetries = 6 } = {}) {
@@ -33,15 +37,15 @@ export function createOsrmClient(config, { tablePairs = 1_000_000, tableParallel
    * Route langs de punten in deze volgorde. Lange routes worden in delen berekend,
    * met behoud van de volgorde; het overlappende punt telt maar één keer.
    */
-  async function route(points, { includeGeometry = false, signal } = {}) {
+  async function route(points, { includeGeometry = false, fullGeometry = false, signal } = {}) {
     const chunk = Math.max(2, config.osrmMaxRoutePoints);
     const legs = [];
     const geometry = [];
     for (let startIdx = 0; startIdx < points.length - 1; startIdx += chunk - 1) {
       const part = points.slice(startIdx, startIdx + chunk);
       if (part.length < 2) break;
-      // Vereenvoudigde weglijn: genoeg om op de kaart te tekenen, veel kleiner dan "full".
-      const overview = includeGeometry ? "simplified&geometries=geojson" : "false";
+      // De vereenvoudigde weglijn is genoeg voor een overzicht van veel ritten. Wie op één rit inzoomt, vraagt elke bocht ("full").
+      const overview = includeGeometry ? `${fullGeometry ? "full" : "simplified"}&geometries=geojson` : "false";
       const url = `${base}/route/v1/${profile}/${part.map(fmt).join(";")}?overview=${overview}&steps=false&continue_straight=false`;
       // De ritten staan dan al vast. Is OSRM even weg, bijvoorbeeld door een herstart, dan wachten we liever een minuut dan het
       // rekenwerk weg te gooien.
@@ -55,8 +59,9 @@ export function createOsrmClient(config, { tablePairs = 1_000_000, tableParallel
       const r = data.routes[0];
       for (const leg of r.legs) legs.push({ distanceM: leg.distance, durationS: leg.duration });
       if (includeGeometry && r.geometry?.coordinates) {
-        const coords = r.geometry.coordinates;
-        geometry.push(...(geometry.length ? coords.slice(1) : coords));
+        const line = fullGeometry ? thinLine(r.geometry.coordinates, FULL_TOLERANCE_M) : r.geometry.coordinates;
+        // Punt per punt: een lange lijn past niet in één push(...).
+        for (let i = geometry.length ? 1 : 0; i < line.length; i++) geometry.push(line[i]);
       }
     }
     const distanceM = legs.reduce((s, l) => s + l.distanceM, 0);
