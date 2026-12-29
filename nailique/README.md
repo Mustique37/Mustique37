@@ -41,7 +41,7 @@ npm test         # prijzen, ontwerpcodes, talen en contrast
 
 - [ ] Ondernemingsnummer, naam en adres van de zaak. Die horen op elke zakelijke site.
 - [ ] Betaalwijzen. Er staat nu enkel cash, zoals op de prijslijst. Komt er een elektronische betaalwijze bij, vul die dan aan in `betalen` en in de tekst bij "Betalen".
-- [ ] Bijwerking. Een set van de studio telt nu zonder toeslag, dus tegen de prijs van de gekozen BIAB of gelverlenging. Een set van een ander salon krijgt € 20 toeslag.
+- [ ] Bijwerking. Een set van de studio telt nu zonder toeslag, dus tegen de prijs van de gekozen BIAB of gelverlenging.
 - [ ] Is de Russische manicure ook bij de handen inbegrepen? Ze staat enkel op de pedicurelijst.
 - [ ] Wat telt als simpele en wat als uitgebreide nail art? Het atelier maakt nu zelf een inschatting (`opDeLijst` in `src/lib/ontwerp.ts`).
 - [ ] Duur per behandeling. Die staat niet op de lijst en dus ook niet op de site.

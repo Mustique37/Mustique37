@@ -15,6 +15,7 @@ export const isBijwerking = (id: RegelId) => REGELS[id].groep.id === 'bijwerking
 /** Kan deze regel er nu bij? Extra's hebben een basis nodig, en sommige zitten al in de prijs. */
 export function status(keuze: Keuze, id: RegelId): 'kan' | 'inbegrepen' | 'wacht' {
   const { groep } = REGELS[id]
+  if (id === 'verwijderen' && keuze.includes('bij-ander')) return 'inbegrepen'
   if (groep.soort !== 'extra') return 'kan'
   const basis = basisVan(keuze, groep.waar)
   if (id === 'eelt') return basis === 'voet-soft' ? 'inbegrepen' : basis ? 'kan' : 'wacht'
@@ -23,8 +24,8 @@ export function status(keuze: Keuze, id: RegelId): 'kan' | 'inbegrepen' | 'wacht
   return 'kan'
 }
 
-/** Van elke rij kan er maar één tegelijk. Een set wordt bijgewerkt of verwijderd, nooit allebei. */
-const NIET_SAMEN: RegelId[][] = [['x-simpel', 'x-uitgebreid'], ['bij-eigen', 'bij-ander', 'verwijderen']]
+/** Van elke rij kan er maar één tegelijk. Een eigen set wordt bijgewerkt of verwijderd, nooit allebei. */
+const NIET_SAMEN: RegelId[][] = [['x-simpel', 'x-uitgebreid'], ['bij-eigen', 'bij-ander'], ['bij-eigen', 'verwijderen']]
 
 /** Haalt weg wat niet samen kan en zet alles in de volgorde van de prijslijst. */
 export function opgekuist(ids: readonly string[]): Keuze {
@@ -64,7 +65,7 @@ export function bewaarKeuze(keuze: Keuze) {
 }
 
 /** "BIAB full color met chrome en simpele nail art (bijwerking, set van Nailique) en een soft pedicure" */
-export function inWoorden(keuze: Keuze, t: { regels: Record<RegelId, [string, string]>; met: string; en: string }) {
+export function inWoorden(keuze: Keuze, t: { regels: Record<RegelId, [string, string]>; met: string; en: string; beideAf: string }) {
   const som = (rij: string[]) => (rij.length < 2 ? rij.join('') : `${rij.slice(0, -1).join(', ')} ${t.en} ${rij[rij.length - 1]}`)
   const vol = (id: RegelId) => t.regels[id][1]
   const delen: string[] = []
@@ -76,6 +77,8 @@ export function inWoorden(keuze: Keuze, t: { regels: Record<RegelId, [string, st
     const bij = extras.find(isBijwerking)
     delen.push(vol(basis) + (erbij.length ? ` ${t.met} ${som(erbij)}` : '') + (bij ? ` (${vol(bij)})` : ''))
   }
-  delen.push(...keuze.filter((id) => REGELS[id].groep.soort === 'los').map(vol))
+  // vingers en tenen samen laten verwijderen wordt één stuk zin
+  const beide = keuze.includes('verwijderen') && keuze.includes('voet-af')
+  for (const id of keuze) if (REGELS[id].groep.soort === 'los' && !(beide && id === 'voet-af')) delen.push(beide && id === 'verwijderen' ? t.beideAf : vol(id))
   return som(delen)
 }

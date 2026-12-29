@@ -36,7 +36,7 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
       <fieldset class="erbij" data-erbij>
         <legend class="kop klein">{t.erbij}</legend>
         <div>
-          {erbij.map((r) => <label data-regel={r.id}><input type="checkbox" name="erbij" value={r.id} /><span>{kaart.regels[r.id][1]}&ensp;<b>+ {euro(REGELS[r.id].prijs, locale)}</b></span></label>)}
+          {erbij.map((r) => <label data-regel={r.id}><input type="checkbox" name="erbij" value={r.id} /><span>{kaart.regels[r.id][1]}&ensp;<b data-prijs={`+ ${euro(REGELS[r.id].prijs, locale)}`}>+ {euro(REGELS[r.id].prijs, locale)}</b></span></label>)}
         </div>
         <p class="erbij__wacht" data-bij-wacht hidden>{t.bijWacht}</p>
       </fieldset>
@@ -159,8 +159,11 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
   const vakjes = [...vorm.querySelectorAll<HTMLInputElement>('input[name="erbij"]')]
   const bijWacht = vorm.querySelector<HTMLElement>('[data-bij-wacht]')!
   const hint = stand.textContent!
-  /** Vanaf hier in de lijst "Op mijn nagels zit nu" draag je een set die bijgewerkt kan worden: BIAB of gel, acryl. */
-  const DRAAGT_SET = 3
+  /** Plaats van "BIAB of gel" in de lijst "Op mijn nagels zit nu". */
+  const BIAB_OF_GEL = 3
+  /** Zoveel moet er volgens die lijst minstens op de nagels zitten. Zonder set valt er niets bij te werken of te verwijderen. */
+  const MINSTENS: Partial<Record<RegelId, number>> = { 'bij-eigen': BIAB_OF_GEL, 'bij-ander': BIAB_OF_GEL, verwijderen: 1 }
+  const past = (id: RegelId, nu: string) => +nu >= (MINSTENS[id] ?? 0)
 
   // Het ontwerp uit het atelier komt mee in het adres en blijft bij deze bezoeker, tot hij het weglaat.
   const SET = 'nailique-mee'
@@ -198,14 +201,17 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
     for (const waar of ['handen', 'voeten'] as const) veld(waar).value = basisVan(keuze, waar) ?? ''
     for (const v of vakjes) {
       const id = v.value as RegelId
-      const kan = status(keuze, id) === 'kan' && (id !== 'voet-af' || !!basisVan(keuze, 'voeten') || keuze.includes(id))
+      const s = status(keuze, id)
+      const label = v.closest('label')!
+      const prijs = label.querySelector<HTMLElement>('[data-prijs]')!
       // een bijwerking blijft altijd zichtbaar, en wacht op BIAB of een gelverlenging
-      v.closest('label')!.hidden = !kan && !isBijwerking(id)
-      v.disabled = !kan
+      label.hidden = s === 'wacht' && !isBijwerking(id)
+      prijs.textContent = s === 'inbegrepen' ? t.kaart.inbegrepen : prijs.dataset.prijs!
+      v.disabled = s !== 'kan'
       v.checked = keuze.includes(id)
     }
     bijWacht.hidden = status(keuze, 'bij-eigen') === 'kan'
-    if (keuze.some(isBijwerking) && +veld('nu').value < DRAAGT_SET) veld('nu').value = String(DRAAGT_SET)
+    if (!keuze.every((id) => past(id, veld('nu').value))) veld('nu').value = String(BIAB_OF_GEL)
     meetvelden.forEach(pas)
     bericht = maakBericht({
       naam: naam.value.trim(), keuze, dag: +veld('dag').value, moment: +veld('moment').value, vanaf: vanaf.value, nu: +veld('nu').value, extra: extra.value,
@@ -231,9 +237,8 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
       keuze = opgekuist(el.checked ? [...keuze, el.value] : keuze.filter((id) => id !== el.value))
       bewaarKeuze(keuze)
       if (!set) lak()
-    } else if (el.name === 'nu' && +el.value < DRAAGT_SET && keuze.some(isBijwerking)) {
-      // zonder set valt er niets bij te werken
-      keuze = keuze.filter((id) => !isBijwerking(id))
+    } else if (el.name === 'nu') {
+      keuze = keuze.filter((id) => past(id, el.value))
       bewaarKeuze(keuze)
     } else if (el === naam) { naam.removeAttribute('aria-invalid'); meld() }
     toon()

@@ -112,13 +112,14 @@ export const nl = {
     alle: 'Stel je beurt samen',
     onder: 'Ik werk vanuit huis in Gent, en betalen doe je cash.',
     vanaf: 'vanaf', inbegrepen: 'inbegrepen', handen: 'Handen', voeten: 'Voeten', met: 'met', en: 'en',
+    beideAf: 'mijn nagels en teennagels laten verwijderen',
     rijen: {
       manicure: ['Manicure', 'Nagels in vorm, nagelriemen verzorgd.'],
       biab: ['BIAB', 'Stevige gel op je eigen nagel. Voor nagels die snel splijten.'],
       gel: ['Gelverlenging', 'Meer lengte, opgebouwd met gel en in vorm gevijld.'],
       extras: ['Nail art', 'Chrome, babyboom, French of een schilderijtje.'],
       pedicure: ['Pedicure', 'Zachte voeten, met of zonder kleur.'],
-      verwijderen: ['Verwijderen', 'Je oude set er netjes af, zonder trekken.'],
+      verwijderen: ['Verwijderen', 'Je oude set er netjes af, van je vingers of je tenen.'],
     } as Record<string, [string, string]>,
     /** [naam op de lijst, naam in een zin] */
     regels: {
@@ -127,12 +128,12 @@ export const nl = {
       'gel-nude': ['Nude', 'een gelverlenging nude'], 'gel-color': ['Full color', 'een gelverlenging full color'], 'gel-french': ['French', 'een gelverlenging French'],
       'x-french': ['French', 'French'], 'x-chrome': ['Chrome', 'chrome'], 'x-babyboom': ['Babyboom', 'babyboom'],
       'x-simpel': ['Simpele nail art', 'simpele nail art'], 'x-uitgebreid': ['Uitgebreide nail art', 'uitgebreide nail art'],
-      'bij-eigen': ['Set van Nailique', 'bijwerking, set van Nailique'], 'bij-ander': ['Set van een ander salon', 'bijwerking, set van een ander salon'],
-      verwijderen: ['Verwijderen', 'mijn oude set laten verwijderen'],
+      'bij-eigen': ['Set van Nailique', 'bijwerking, set van Nailique'], 'bij-ander': ['Set van een ander salon', 'bijwerking, set van een ander salon, verwijderen inbegrepen'],
+      verwijderen: ['Nagels laten verwijderen', 'mijn nagels laten verwijderen'],
       'voet-soft': ['Soft pedicure', 'een soft pedicure'], 'voet-color': ['Pedicure full color', 'een pedicure full color'],
       'voet-naturel': ['Naturel', 'een pedicure BIAB naturel'], 'voet-french': ['French', 'een pedicure BIAB French'], 'voet-chrome': ['Chrome', 'een pedicure BIAB chrome'],
       eelt: ['Eelt verwijderen', 'eelt verwijderen'],
-      'voet-af': ['Verwijderen', 'mijn oude pedicure laten verwijderen'],
+      'voet-af': ['Teennagels laten verwijderen', 'mijn teennagels laten verwijderen'],
     } as Record<RegelId, [string, string]>,
   },
 
@@ -183,6 +184,7 @@ export const nl = {
     noten: {
       'voet-soft': 'Verzorgend, met 10 minuten voetmassage. Eelt verwijderen is inbegrepen.',
       'voet-af': 'Russian manicure inbegrepen.',
+      'bij-ander': 'Verwijderen inbegrepen.',
       'x-babyboom': 'Een French zonder lijn: roze dat zacht overloopt in wit.',
     } as Partial<Record<RegelId, string>>,
     wacht: 'Kies eerst BIAB of gelverlenging', wachtVoet: 'Kies eerst een pedicure',

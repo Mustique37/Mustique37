@@ -45,7 +45,7 @@ const gegevens = {
     // een bijwerking is een toeslag bovenop BIAB of gel, geen behandeling met een eigen prijs
     itemListElement: GROEPEN.filter((g) => g.id !== 'bijwerking').flatMap((g) => g.regels.map((r) => {
       const [groep, regel] = [t.behandelingen.groepen[g.id][0], t.kaart.regels[r.id][0]]
-      return { '@type': 'Offer', price: r.prijs, priceCurrency: 'EUR', itemOffered: { '@type': 'Service', name: regel === groep ? groep : `${groep}: ${regel}` } }
+      return { '@type': 'Offer', price: r.prijs, priceCurrency: 'EUR', itemOffered: { '@type': 'Service', name: regel.toLowerCase().includes(groep.toLowerCase()) ? regel : `${groep}: ${regel}` } }
     })),
   },
   address: {

@@ -7,7 +7,7 @@ import { PADEN, TAALCODES, TALEN, url, type Pagina } from '../src/i18n'
 import { ics } from '../src/lib/agenda'
 import { maakBericht } from '../src/lib/bericht'
 import { afstand, contrast } from '../src/lib/contrast'
-import { REGELS, opgekuist, status, totaal, wissel } from '../src/lib/keuze'
+import { REGELS, opgekuist, status, totaal, wissel, type Keuze } from '../src/lib/keuze'
 import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
 import { rollen } from '../src/lib/tokens'
 
@@ -43,12 +43,26 @@ test('een bijwerking hoort bij BIAB of gel, en enkel een set van een ander salon
   assert.equal(totaal(wissel(['biab-color'], 'bij-eigen')), REGELS['biab-color'].prijs)
   assert.equal(totaal(wissel(['gel-nude'], 'bij-ander')), REGELS['gel-nude'].prijs + 20)
 })
-test('een set wordt bijgewerkt of verwijderd, nooit allebei', () => {
+test('een eigen set wordt bijgewerkt of verwijderd, nooit allebei', () => {
   let keuze = wissel(['biab-nude'], 'verwijderen')
-  for (const id of ['bij-ander', 'bij-eigen', 'verwijderen', 'bij-ander'] as const) {
+  for (const id of ['bij-eigen', 'verwijderen', 'bij-eigen'] as const) {
     keuze = wissel(keuze, id)
     assert.deepEqual(keuze, ['biab-nude', id])
   }
+})
+test('bij een set van een ander salon is verwijderen inbegrepen', () => {
+  const keuze = wissel(wissel(['biab-nude'], 'verwijderen'), 'bij-ander')
+  assert.deepEqual(keuze, ['biab-nude', 'bij-ander'])
+  assert.equal(status(keuze, 'verwijderen'), 'inbegrepen')
+  assert.deepEqual(wissel(keuze, 'verwijderen'), keuze)
+  assert.equal(totaal(keuze), REGELS['biab-nude'].prijs + 20)
+  assert.equal(status(wissel(keuze, 'bij-ander'), 'verwijderen'), 'kan')
+  assert.equal(status(keuze, 'voet-af'), 'kan')
+})
+test('nagels en teennagels laten verwijderen kan zonder andere behandeling', () => {
+  for (const id of ['verwijderen', 'voet-af'] as const) assert.equal(totaal(opgekuist([id])), 20)
+  assert.deepEqual(opgekuist(['voet-af', 'verwijderen']), ['verwijderen', 'voet-af'])
+  assert.equal(totaal(['verwijderen', 'voet-af']), 40)
 })
 test('elke regel heeft een prijs en een naam in elke taal', () => {
   for (const regel of GROEPEN.flatMap((g) => g.regels)) {
@@ -88,6 +102,19 @@ test('het bericht zegt of een bijwerking een set van Nailique of van een ander s
     const t = TALEN[taal]
     const bericht = (bij: 'bij-eigen' | 'bij-ander') => maakBericht({ naam: 'Lotte', keuze: ['biab-color', 'x-chrome', bij, 'voet-soft'], dag: 0, moment: 0, vanaf: '', nu: 3, extra: '' }, t)
     for (const [bij, prijs] of [['bij-eigen', '100'], ['bij-ander', '120']] as const) for (const deel of [`(${t.kaart.regels[bij][1]})`, t.afspraak.toestand[3], prijs]) assert.ok(bericht(bij).includes(deel), `${taal}: ${deel}\n${bericht(bij)}`)
+  }
+})
+
+test('het bericht vraagt om verwijderen in één zin, en zwijgt over de vingers als het enkel om de tenen gaat', () => {
+  for (const taal of TAALCODES) {
+    const t = TALEN[taal]
+    const bericht = (keuze: Keuze, nu = 0) => maakBericht({ naam: 'Lotte', keuze, dag: 0, moment: 0, vanaf: '', nu, extra: '' }, t)
+    const [vingers, tenen] = [t.kaart.regels.verwijderen[1], t.kaart.regels['voet-af'][1]]
+    const samen = bericht(['verwijderen', 'voet-af'], 3)
+    assert.ok(samen.includes(t.kaart.beideAf) && samen.includes('40'), samen)
+    assert.ok(!samen.includes(`${vingers} ${t.kaart.en} ${tenen}`), samen)
+    assert.ok(bericht(['voet-af']).includes(tenen) && !bericht(['voet-af']).includes(t.afspraak.zin.nu), bericht(['voet-af']))
+    for (const [keuze, nu] of [[['voet-af'], 2], [['verwijderen'], 2], [['biab-nude', 'voet-af'], 0], [[], 0]] as [Keuze, number][]) assert.ok(bericht(keuze, nu).includes(t.afspraak.zin.nu), bericht(keuze, nu))
   }
 })
 

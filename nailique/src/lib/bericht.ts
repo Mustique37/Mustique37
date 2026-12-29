@@ -1,5 +1,5 @@
 import type { Teksten } from '../i18n'
-import { euro, inWoorden, totaal, type Keuze } from './keuze'
+import { REGELS, euro, inWoorden, totaal, type Keuze } from './keuze'
 
 export interface Aanvraag {
   naam: string
@@ -25,9 +25,11 @@ export function maakBericht(a: Aanvraag, t: Teksten) {
     a.vanaf ? `${zin.vanaf} ${datumTekst(a.vanaf, t.locale)}` : '',
   ].filter(Boolean)
   const prijs = totaal(a.keuze)
+  // wie enkel voor de voeten komt, hoeft niet te melden dat er niets op de vingernagels zit
+  const enkelVoeten = a.keuze.length > 0 && a.keuze.every((id) => REGELS[id].groep.waar === 'voeten')
   return [
     `${zin.begin} ${a.naam || '…'} ${zin.wil} ${a.keuze.length ? inWoorden(a.keuze, t.kaart) : zin.leeg}${zin.punt}`,
-    [wanneer.length ? `${zin.liefst} ${wanneer.join(' ')}${zin.punt}` : '', `${zin.nu} ${t.afspraak.toestand[a.nu]}${zin.punt}`].filter(Boolean).join(' '),
+    [wanneer.length ? `${zin.liefst} ${wanneer.join(' ')}${zin.punt}` : '', a.nu || !enkelVoeten ? `${zin.nu} ${t.afspraak.toestand[a.nu]}${zin.punt}` : ''].filter(Boolean).join(' '),
     a.extra.trim(),
     a.ontwerp ? `${t.afspraak.ontwerp} ${a.ontwerp.tekst}.\n${a.ontwerp.link}` : '',
     prijs ? t.afspraak.prijs.replace('{prijs}', euro(prijs, t.locale)) : '',

@@ -39,7 +39,7 @@ export const GROEPEN: Groep[] = [
   { id: 'extras', waar: 'handen', soort: 'extra', regels: [
     { id: 'x-french', prijs: 10 }, { id: 'x-chrome', prijs: 10 }, { id: 'x-babyboom', prijs: 10 },
     { id: 'x-simpel', prijs: 5 }, { id: 'x-uitgebreid', prijs: 10 }] },
-  // toeslag bovenop BIAB of gelverlenging: geen voor een set van de studio zelf, wel voor een set van een ander salon
+  // toeslag bovenop BIAB of gelverlenging: geen voor een set van de studio zelf, wel voor een set van een ander salon (verwijderen inbegrepen)
   { id: 'bijwerking', waar: 'handen', soort: 'extra', regels: [{ id: 'bij-eigen', prijs: 0 }, { id: 'bij-ander', prijs: 20 }] },
   { id: 'verwijderen', waar: 'handen', soort: 'los', regels: [{ id: 'verwijderen', prijs: 20 }] },
 
@@ -58,5 +58,5 @@ export const HOOFDRIJEN: { id: GroepId; van: GroepId[] }[] = [
   { id: 'gel', van: ['gel'] },
   { id: 'extras', van: ['extras'] },
   { id: 'pedicure', van: ['pedicure', 'pedicurebiab'] },
-  { id: 'verwijderen', van: ['verwijderen'] },
+  { id: 'verwijderen', van: ['verwijderen', 'voetaf'] },
 ]

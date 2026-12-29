@@ -11,7 +11,7 @@ const { taal } = Astro.props
 const { behandelingen: t, kaart, locale, dubbelePunt } = TALEN[taal]
 const beelden = import.meta.glob<{ default: ImageMetadata }>('../assets/beelden/regel-*.webp', { eager: true })
 const beeld = (id: string) => beelden[`../assets/beelden/regel-${id}.webp`].default
-const teksten = { regels: kaart.regels, met: kaart.met, en: kaart.en, inbegrepen: kaart.inbegrepen, wacht: t.wacht, wachtVoet: t.wachtVoet, locale }
+const teksten = { regels: kaart.regels, met: kaart.met, en: kaart.en, beideAf: kaart.beideAf, inbegrepen: kaart.inbegrepen, wacht: t.wacht, wachtVoet: t.wachtVoet, locale }
 const TPO = 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/tpo-nail-products-questions-answers_en'
 ---
 <Basis taal={taal} pagina="behandelingen">
