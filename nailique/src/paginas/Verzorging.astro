@@ -1,0 +1,179 @@
+---
+import Basis from '../layouts/Basis.astro'
+import ZonderJs from '../components/ZonderJs.astro'
+import dag from '../assets/beelden/tip-dag.webp'
+import olie from '../assets/beelden/tip-olie.webp'
+import handschoen from '../assets/beelden/tip-handschoen.webp'
+import gereedschap from '../assets/beelden/tip-gereedschap.webp'
+import peuteren from '../assets/beelden/tip-peuteren.webp'
+import vijl from '../assets/beelden/tip-vijl.webp'
+import { GROEPEN, type GroepId } from '../config/behandelingen'
+import { TALEN, url, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const { verzorging: t, locale } = TALEN[taal]
+const beelden = [dag, olie, handschoen, gereedschap, peuteren, vijl]
+const weken = Object.fromEntries(GROEPEN.filter((g) => g.weken).map((g) => [g.id, g.weken]))
+const p = t.planner
+---
+<Basis taal={taal} pagina="verzorging">
+  <header class="vz binnen">
+    <h1 class="reus">{t.titel}</h1>
+    <p class="lead">{t.intro}</p>
+  </header>
+
+  <section class="rijst" aria-label={t.titel}>
+    <ul class="rijst__vlak op-inkt binnen tips">
+      {t.tips.map(([kop, tekst], i) => (
+        <li>
+          <h2 class="gelakt">{kop}</h2>
+          <p class="lead">{tekst}</p>
+          <img src={beelden[i].src} width={beelden[i].width} height={beelden[i].height} alt="" loading="lazy" decoding="async" />
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="rijst" style="--vorige: var(--inkt)" aria-labelledby="let-titel">
+    <div class="rijst__vlak op-grond binnen let">
+      <h2 class="groot" id="let-titel">{t.let.titel}</h2>
+      <div>
+        <ul>{t.let.lijst.map((l) => <li>{l}</li>)}</ul>
+        <p>{t.let.tekst}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="rijst" id="planner" aria-labelledby="pn-titel">
+    <div class="rijst__vlak op-accent binnen pn" data-planner={JSON.stringify({ weken, na: p.na, uitkomst: p.uitkomst, voorbij: p.voorbij, ics: p.ics, locale, afspraak: url('afspraak', taal) })}>
+      <div class="pn__links">
+        <h2 class="groot" id="pn-titel">{p.titel}</h2>
+        <p class="lead">{p.intro}</p>
+        <ZonderJs taal={taal} />
+        <form class="pn__form">
+          <label><span>{p.wat}</span>
+            <select name="wat">{(Object.keys(p.opties) as GroepId[]).map((id) => <option value={id}>{p.opties[id]}</option>)}</select></label>
+          <label><span>{p.wanneer}</span><input type="date" name="wanneer" required /></label>
+        </form>
+        <p class="kop midden pn__uit" data-uitkomst aria-live="polite"></p>
+        <p class="pn__knoppen"><a class="knop" href={url('afspraak', taal)} data-boek>{p.boek}</a> <button class="knop knop--open" type="button" data-agenda>{p.agenda}</button></p>
+      </div>
+      <div class="pn__rechts podium--weg">
+        <div class="podium"><canvas aria-hidden="true" data-uitgroei></canvas></div>
+        <label class="pn__schuif"><span>{p.groei}<b data-na></b></span><input class="schuif" type="range" name="week" min="0" max="6" step="1" value="0" /></label>
+      </div>
+    </div>
+  </section>
+</Basis>
+
+<style>
+  .vz { min-height: 88svh; display: grid; align-content: center; justify-items: center; text-align: center; gap: clamp(1.4rem, 2.6vw, 2.6rem); padding-block: 7rem 5rem; }
+  .vz h1 { max-width: 6.2em; }
+
+  .tips { display: grid; gap: clamp(3.4rem, 7.5vw, 7.5rem); }
+  .tips li { display: grid; grid-template-columns: minmax(0, 1fr) clamp(14rem, 29vw, 27rem); gap: .9rem clamp(2rem, 5vw, 5rem); align-items: center; }
+  .tips h2 { font-size: clamp(2.7rem, 6.1vw, 6.2rem); align-self: end; justify-self: start; }
+  .tips p { align-self: start; max-width: 30em; }
+  .tips img { grid-area: 1 / 2 / 3 / 3; width: 100%; height: auto; }
+
+  .let { display: grid; grid-template-columns: 1fr 1.1fr; gap: 2.5rem clamp(3rem, 7vw, 8rem); align-items: start; }
+  .let ul { border-top: 2px solid currentColor; }
+  .let li { padding: 1.2rem 0; border-bottom: 1px solid color-mix(in srgb, var(--voor) 32%, transparent); font-size: clamp(1.25rem, 1.7vw, 1.65rem); line-height: 1.3; font-weight: 550; text-wrap: balance; }
+  .let p { margin-top: 1.6rem; max-width: 38em; }
+
+  .pn { display: grid; grid-template-columns: 1.35fr 1fr; gap: 3rem clamp(3rem, 6vw, 7rem); align-items: center; }
+  .pn .lead { margin-top: 1.2rem; }
+  .pn__form { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2.2rem; }
+  .pn__form label { display: grid; gap: .4rem; flex: 1 1 15rem; }
+  .pn__form span { font-weight: 600; }
+  .pn__form :is(select, input) { appearance: none; width: 100%; min-height: 3.6rem; padding: 0 1.3rem; border: 0; border-radius: 1rem 3.4rem 3.4rem 1rem / 50%; background: var(--inkt); color: var(--grond); font-weight: 600; cursor: pointer; }
+  .pn__form select { padding-right: 3rem; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: .42em .42em; background-position: right calc(1.43rem + .42em - 1px) top 54%, right 1.43rem top 54%; background-repeat: no-repeat; }
+  .pn__form option { color: #1d0c14; background: #fff; }
+  .pn__form input { position: relative; }
+  .pn__form input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .pn__uit { margin-top: 2.4rem; min-height: 2.8em; font-variant-numeric: lining-nums; line-height: 1; }
+  .pn__knoppen { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.6rem; }
+  .pn__rechts .podium { height: clamp(22rem, 46vw, 40rem); }
+  .pn__schuif { display: block; margin-top: 1rem; font-weight: 600; }
+  .pn__schuif > span { display: flex; justify-content: space-between; gap: 1rem; }
+  .pn__schuif b { font-weight: 400; }
+  .pn__schuif .schuif::-webkit-slider-thumb { background: linear-gradient(transparent 20%, rgb(255 255 255 / .45) 23% 36%, transparent 40%) var(--op-accent); }
+  .pn__schuif .schuif::-moz-range-thumb { background: linear-gradient(transparent 20%, rgb(255 255 255 / .45) 23% 36%, transparent 40%) var(--op-accent); }
+
+  @media (max-width: 62rem) {
+    .vz { min-height: 78svh; padding-block: 4rem 3rem; }
+    .tips li { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+    .tips img { grid-area: auto; order: -1; width: min(15rem, 64%); margin-left: -.4rem; }
+    .let, .pn { grid-template-columns: minmax(0, 1fr); }
+    .pn__rechts .podium { height: 20rem; }
+    .pn__rechts { order: 1; }
+  }
+</style>
+
+<script>
+  import { Uitgroei } from '../scripts/uitgroei'
+  import { ics, plusDagen } from '../lib/agenda'
+  import { REGELS, basisVan, leesKeuze } from '../lib/keuze'
+  import { rustig } from '../scripts/thema'
+  import { vul } from '../i18n'
+  import type { GroepId } from '../config/behandelingen'
+
+  const huis = document.querySelector<HTMLElement>('[data-planner]')!
+  const t = JSON.parse(huis.dataset.planner!) as { weken: Record<string, [number, number]>; na: string[]; uitkomst: string; voorbij: string; ics: string; locale: string; afspraak: string }
+  const wat = huis.querySelector<HTMLSelectElement>('[name="wat"]')!
+  const wanneer = huis.querySelector<HTMLInputElement>('[name="wanneer"]')!
+  const week = huis.querySelector<HTMLInputElement>('[name="week"]')!
+  const na = huis.querySelector<HTMLElement>('[data-na]')!
+  const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
+  const datum = new Intl.DateTimeFormat(t.locale === 'en' ? 'en-GB' : t.locale, { day: 'numeric', month: 'long' })
+  // dag en maand horen op dezelfde regel
+  const heel = (d: Date) => datum.format(d).replace(/ /g, '\u00a0')
+  const scene = new Uitgroei(huis.querySelector('canvas')!)
+
+  const vandaag = plusDagen(new Date(), 0)
+  wanneer.value = wanneer.max = iso(vandaag)
+  const gekozen = leesKeuze()
+  const eerder = basisVan(gekozen, 'handen') ?? basisVan(gekozen, 'voeten')
+  if (eerder && t.weken[REGELS[eerder].groep.id]) wat.value = REGELS[eerder].groep.id
+
+  let periode: [Date, Date] = [vandaag, vandaag]
+  const toonWeek = () => {
+    const n = +week.value
+    na.textContent = vul(t.na[Math.min(n, 2)], { n })
+    week.setAttribute('aria-valuetext', na.textContent)
+    scene.toon(wat.value as GroepId, n)
+  }
+  const reken = () => {
+    const begin = wanneer.value ? new Date(`${wanneer.value}T12:00`) : vandaag
+    const [van, tot] = t.weken[wat.value].map((w) => plusDagen(begin, w * 7))
+    periode = [van, tot]
+    const voorbij = tot < vandaag
+    huis.querySelector('[data-uitkomst]')!.textContent = voorbij ? t.voorbij : vul(t.uitkomst, { van: heel(van), tot: heel(tot) })
+    huis.querySelector<HTMLButtonElement>('[data-agenda]')!.disabled = voorbij
+    huis.querySelector<HTMLAnchorElement>('[data-boek]')!.href = `${t.afspraak}#vanaf=${iso(voorbij || van < vandaag ? vandaag : van)}`
+    toonWeek()
+  }
+  huis.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault())
+  wat.addEventListener('input', reken)
+  wanneer.addEventListener('input', reken)
+  let zelf = false
+  week.addEventListener('input', () => { zelf = true; toonWeek() })
+  huis.querySelector('[data-agenda]')!.addEventListener('click', () => {
+    const bestand = new Blob([ics(t.ics, ...periode, new URL(t.afspraak, location.origin).href)], { type: 'text/calendar' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(bestand)
+    a.download = 'nailique.ics'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  })
+  reken()
+  scene.monteer()
+  // zodra de nagel in beeld komt, groeit hij één keer tot de week waarin je best terugkomt
+  new IntersectionObserver(([e], w) => {
+    if (!e.isIntersecting) return
+    w.disconnect()
+    const doel = t.weken[wat.value][0]
+    const stap = () => { if (zelf || +week.value >= doel) return; week.value = String(+week.value + 1); toonWeek(); setTimeout(stap, 520) }
+    if (rustig()) { week.value = String(doel); toonWeek() } else setTimeout(stap, 900)
+  }, { threshold: 0.6 }).observe(huis.querySelector('.pn__rechts')!)
+</script>

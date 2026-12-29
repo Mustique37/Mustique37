@@ -1,0 +1,102 @@
+/** Controleert prijzen, ontwerpcodes, talen en kleurcontrast. Draaien met: npm test */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { GROEPEN } from '../src/config/behandelingen'
+import { KLEUREN, NACHT } from '../src/config/kleuren'
+import { PADEN, TAALCODES, TALEN, url, type Pagina } from '../src/i18n'
+import { ics } from '../src/lib/agenda'
+import { maakBericht } from '../src/lib/bericht'
+import { afstand, contrast } from '../src/lib/contrast'
+import { REGELS, opgekuist, status, totaal, wissel } from '../src/lib/keuze'
+import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
+import { rollen } from '../src/lib/tokens'
+
+const verrassingen = Array.from({ length: 400 }, () => verras(BEGIN))
+
+test('per paar handen telt één basis: de laatst gekozen', () => {
+  assert.deepEqual(opgekuist(['biab-nude', 'gel-french']), ['gel-french'])
+  assert.deepEqual(opgekuist(['gel-french', 'voet-soft', 'biab-nude']), ['biab-nude', 'voet-soft'])
+})
+test('extra’s wachten op een basis en vallen mee weg', () => {
+  assert.equal(status([], 'x-chrome'), 'wacht')
+  assert.deepEqual(opgekuist(['x-chrome']), [])
+  const keuze = wissel(wissel([], 'biab-nude'), 'x-chrome')
+  assert.equal(totaal(keuze), REGELS['biab-nude'].prijs + REGELS['x-chrome'].prijs)
+  assert.deepEqual(wissel(keuze, 'biab-nude'), [])
+})
+test('wat al in de prijs zit, wordt niet nog eens gerekend', () => {
+  assert.equal(status(['gel-french'], 'x-french'), 'inbegrepen')
+  assert.deepEqual(opgekuist(['gel-french', 'x-french']), ['gel-french'])
+  assert.equal(status(['voet-soft'], 'eelt'), 'inbegrepen')
+  assert.deepEqual(opgekuist(['voet-soft', 'eelt']), ['voet-soft'])
+})
+test('simpele en uitgebreide nail art sluiten elkaar uit', () => {
+  assert.deepEqual(opgekuist(['gel-nude', 'x-simpel', 'x-uitgebreid']), ['gel-nude', 'x-uitgebreid'])
+  assert.deepEqual(opgekuist(['gel-nude', 'x-uitgebreid', 'x-simpel']), ['gel-nude', 'x-simpel'])
+})
+test('elke regel heeft een prijs en een naam in elke taal', () => {
+  for (const regel of GROEPEN.flatMap((g) => g.regels)) {
+    assert.ok(regel.prijs > 0, regel.id)
+    for (const taal of TAALCODES) assert.ok(TALEN[taal].kaart.regels[regel.id]?.every(Boolean), `${taal} ${regel.id}`)
+  }
+})
+
+test('een ontwerp overleeft de deelbare link', () => {
+  for (const o of [BEGIN, ...verrassingen]) assert.deepEqual(decodeer(codeer(o)), o)
+})
+test('een kapotte link geeft geen half ontwerp', () => {
+  for (const code of ['', 'abc', 'zzzzzzz', `${codeer(BEGIN)}0`, '<script>', null, undefined]) assert.equal(decodeer(code), null)
+})
+test('elk ontwerp past op de prijslijst', () => {
+  for (const o of verrassingen) {
+    const lijst = opDeLijst(o)
+    assert.equal(lijst.filter((id) => REGELS[id].groep.soort === 'basis').length, 1)
+    assert.ok(totaal(lijst) >= 40 && totaal(lijst) <= 90, `${codeer(o)} kost ${totaal(lijst)}`)
+  }
+})
+test('de korte omschrijving blijft kort', () => {
+  for (const taal of TAALCODES) for (const o of verrassingen) assert.ok(beschrijfKort(o, TALEN[taal]).length <= 100, beschrijfKort(o, TALEN[taal]))
+})
+
+test('het bericht bevat naam, behandeling, ontwerp en prijs', () => {
+  for (const taal of TAALCODES) {
+    const t = TALEN[taal]
+    const bericht = maakBericht({ naam: 'Lotte', keuze: ['gel-color', 'x-chrome'], dag: 1, moment: 1, vanaf: '2027-01-19', nu: 0, extra: '', ontwerp: { tekst: beschrijf(BEGIN, t), link: 'https://voorbeeld.be/#set=1' } }, t)
+    for (const deel of ['Lotte', t.kaart.regels['gel-color'][1], t.kaart.regels['x-chrome'][1], '19', 'https://voorbeeld.be/#set=1', '60']) assert.ok(bericht.includes(deel), `${taal}: ${deel}\n${bericht}`)
+    assert.doesNotMatch(bericht, /undefined|NaN|[{}]/)
+  }
+})
+
+const teksten = (v: unknown, pad = ''): [string, string][] =>
+  typeof v === 'string' ? [[pad, v]] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, w]) => teksten(w, `${pad}.${k}`)) : []
+test('de drie talen hebben dezelfde teksten, zonder lange streepjes', () => {
+  const sleutels = teksten(TALEN.nl).map(([k]) => k).sort()
+  for (const taal of TAALCODES) {
+    const alle = teksten(TALEN[taal])
+    assert.deepEqual(alle.map(([k]) => k).sort(), sleutels, taal)
+    for (const [k, tekst] of alle) assert.doesNotMatch(tekst, /[\u2013\u2014]| {2}/, `${taal}${k}`)
+  }
+  for (const [k, tekst] of teksten(TALEN.fr)) assert.doesNotMatch(tekst, / [;:!?»]/, `gewone spatie in fr${k}`)
+})
+test('elke pagina heeft in elke taal een eigen adres', () => {
+  const adressen = (Object.keys(PADEN) as Pagina[]).flatMap((p) => TAALCODES.map((taal) => url(p, taal)))
+  assert.equal(new Set(adressen).size, adressen.length)
+  for (const a of adressen) assert.match(a, /^\/(?:[a-z-]+\/)*$/)
+})
+
+test('tekst is leesbaar in elk van de zestien lakken en onder de lamp', () => {
+  for (const { id, site } of [...KLEUREN, { id: 'lamp', site: NACHT }]) {
+    const k = rollen(site)
+    const paren = [['inkt', 'grond'], ['zacht', 'grond'], ['op-diep', 'diep'], ['zacht-diep', 'diep'], ['zacht-inkt', 'inkt'], ['op-accent', 'accent'], ['op-accent-inkt', 'accent-inkt']] as const
+    for (const [voor, achter] of paren) assert.ok(contrast(k[voor], k[achter]) >= 4.5, `${id}: ${voor} op ${achter} is ${contrast(k[voor], k[achter]).toFixed(2)}`)
+    assert.ok(contrast(k.accent, k.grond) >= 3, `${id}: accent op grond`)
+    assert.ok(afstand(k['accent-inkt'], k.inkt) >= 0.13, `${id}: knop valt weg op een licht vlak`)
+  }
+})
+
+test('de agenda telt de laatste dag mee, ook over een maandgrens', () => {
+  const bestand = ics('Nagels, bij Nailique', new Date(2027, 0, 25), new Date(2027, 0, 31), 'https://voorbeeld.be/')
+  assert.match(bestand, /DTSTART;VALUE=DATE:20270125\r\n/)
+  assert.match(bestand, /DTEND;VALUE=DATE:20270201\r\n/)
+  assert.match(bestand, /SUMMARY:Nagels\\, bij Nailique\r\n/)
+})

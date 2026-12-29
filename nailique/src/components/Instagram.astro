@@ -1,0 +1,28 @@
+---
+import Woordmerk from './Woordmerk.astro'
+import { INSTAGRAM } from '../config/studio'
+import { TALEN, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].instagram
+---
+<section class="rijst" style="--vorige: var(--inkt)" aria-labelledby="ig-titel">
+  <div class="rijst__vlak op-accent binnen ig">
+    <h2 id="ig-titel" class="groot">{t.titel}</h2>
+    <p class="lead">{t.tekst}</p>
+    <a class="ig__naam" href={INSTAGRAM} rel="me noopener" aria-label={t.knop}><Woordmerk account class="ig__merk" /></a>
+  </div>
+</section>
+
+<style>
+  .ig { --nagel-1: var(--inkt); --nagel-2: var(--inkt); --nagel-3: var(--inkt); text-align: center; padding-bottom: clamp(3rem, 6vw, 6rem); overflow: clip; }
+  .ig .lead { margin: 1.5rem auto 0; }
+  .ig__naam { display: block; margin-top: clamp(4.5rem, 12vw, 12rem); padding-bottom: 1rem; }
+  .ig :global(.ig__merk) { width: 100%; height: auto; }
+  .ig :global(.wm-nagel) { transform-box: fill-box; transform-origin: 50% 100%; transition: scale .7s var(--veer); }
+  @media (hover: hover) {
+    .ig__naam:hover :global(.wm-nagel) { scale: 1 1.18; }
+    .ig__naam:hover :global(g:nth-of-type(3) .wm-nagel) { scale: 1 1.32; transition-delay: .05s; }
+    .ig__naam:hover :global(g:nth-of-type(4) .wm-nagel) { transition-delay: .1s; }
+  }
+</style>

@@ -1,0 +1,29 @@
+---
+import Basis from '../layouts/Basis.astro'
+import { INSTAGRAM, STUDIO } from '../config/studio'
+import { TALEN, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const { privacy: t, voet, dubbelePunt } = TALEN[taal]
+---
+<Basis taal={taal} pagina="privacy">
+  <div class="pr binnen">
+    <h1 class="groot">{t.titel}</h1>
+    <div class="pr__lijst">
+      {t.delen.map(([kop, tekst]) => <section><h2 class="klein">{kop}</h2><p>{tekst}</p></section>)}
+      <section>
+        <h2 class="klein">{t.verantwoordelijke}</h2>
+        <p>{STUDIO.bedrijf ? <>{STUDIO.bedrijf.naam}, {STUDIO.bedrijf.adres}. {voet.ondernemingsnummer} {STUDIO.bedrijf.ondernemingsnummer}.</> : <>{STUDIO.naam}, {STUDIO.stad}. {voet.ondernemingsnummer}{dubbelePunt} {voet.aanvullen}.</>} <a href={INSTAGRAM} rel="me noopener">@{STUDIO.instagram}</a></p>
+      </section>
+    </div>
+  </div>
+</Basis>
+
+<style>
+  .pr { display: grid; grid-template-columns: 1fr 1.35fr; gap: 3rem clamp(3rem, 7vw, 8rem); padding-block: 10.5rem var(--ruimte); align-items: start; }
+  .pr h1 { position: sticky; top: 8rem; }
+  .pr__lijst { border-top: 2px solid currentColor; }
+  .pr section { padding: 1.7rem 0 1.8rem; border-bottom: 1px solid color-mix(in srgb, var(--voor) 30%, transparent); }
+  .pr section p { margin-top: .7rem; max-width: 38em; }
+  @media (max-width: 62rem) { .pr { grid-template-columns: minmax(0, 1fr); padding-top: 3.5rem; } .pr h1 { position: static; } }
+</style>

@@ -1,0 +1,22 @@
+---
+import Basis from '../layouts/Basis.astro'
+import Hero from '../components/Hero.astro'
+import Kleurkaart from '../components/Kleurkaart.astro'
+import Vormen from '../components/Vormen.astro'
+import Lagen from '../components/Lagen.astro'
+import Kaart from '../components/Kaart.astro'
+import Instagram from '../components/Instagram.astro'
+import Oproep from '../components/Oproep.astro'
+import type { Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+---
+<Basis taal={taal} pagina="home">
+  <Hero taal={taal} />
+  <Kleurkaart taal={taal} />
+  <Vormen taal={taal} />
+  <Lagen taal={taal} />
+  <Kaart taal={taal} />
+  <Instagram taal={taal} />
+  <Oproep taal={taal} />
+</Basis>

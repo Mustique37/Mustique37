@@ -1,0 +1,62 @@
+---
+import { TALEN, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].lagen
+---
+<section class="rijst" style="--vorige: var(--grond)" aria-labelledby="lg-titel">
+  <div class="rijst__vlak op-diep lg" data-lagen>
+    <div class="binnen lg__kop">
+      <h2 id="lg-titel" class="groot gelakt">{t.titel}</h2>
+      <p class="lead zacht">{t.intro}</p>
+    </div>
+    <div class="lg__rij">
+      <div class="lg__toneel podium podium--weg"><canvas aria-hidden="true"></canvas></div>
+      <ol class="lg__lijst">
+        {t.lijst.map(([naam, uitleg], i) => <li data-laag={i}><h3 class="kop midden">{naam}</h3><p class="lead">{uitleg}</p></li>)}
+      </ol>
+    </div>
+  </div>
+</section>
+
+<style>
+  .lg__kop { display: grid; gap: 1.3rem; justify-items: center; text-align: center; }
+  .lg__rij { display: grid; grid-template-columns: 1.15fr 1fr; }
+  .lg__toneel { position: sticky; top: 0; height: 100svh; }
+  .lg__lijst { padding: 22svh var(--marge) 34svh 0; }
+  .lg__lijst li { min-height: 62svh; display: grid; align-content: center; gap: .9rem; color: var(--gedempt); transition: color .45s; }
+  .lg__lijst li[data-nu] { color: var(--voor); }
+  @media (max-width: 62rem) {
+    .lg__rij { grid-template-columns: 1fr; }
+    .lg__toneel { height: 50svh; z-index: 1; background: linear-gradient(var(--achter) 82%, transparent); }
+    .lg__lijst { padding: 4svh var(--marge) 22svh; }
+    .lg__lijst li { min-height: 44svh; align-content: start; gap: .6rem; }
+  }
+</style>
+
+<script>
+  import { Lagen } from '../scripts/lagen'
+
+  const deel = document.querySelector<HTMLElement>('[data-lagen]')!
+  const punten = [...deel.querySelectorAll<HTMLElement>('[data-laag]')]
+  const scene = new Lagen(deel.querySelector('canvas')!)
+  const meet = () => {
+    const v = deel.getBoundingClientRect()
+    if (v.bottom < 0 || v.top > innerHeight) return
+    const oog = innerHeight * (innerWidth > 992 ? 0.5 : 0.66)
+    const midden = punten.map((p) => { const r = p.getBoundingClientRect(); return innerWidth > 992 ? r.top + r.height / 2 : r.top + 40 })
+    let s = 0
+    for (let i = 0; i < midden.length; i++) {
+      const volgende = midden[i + 1] ?? midden[i] + innerHeight * 0.42
+      if (oog >= midden[i]) s = i + Math.min(1, (oog - midden[i]) / (volgende - midden[i]))
+    }
+    scene.stand = s
+    const nu = Math.min(5, Math.round(s))
+    punten.forEach((p, i) => p.toggleAttribute('data-nu', i === nu))
+    scene.vraag()
+  }
+  addEventListener('scroll', meet, { passive: true })
+  addEventListener('resize', meet)
+  meet()
+  scene.monteer()
+</script>

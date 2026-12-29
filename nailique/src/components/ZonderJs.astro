@@ -1,0 +1,9 @@
+---
+import { INSTAGRAM_BERICHT, STUDIO } from '../config/studio'
+import { TALEN, type Taal } from '../i18n'
+
+/** Uitleg voor wie JavaScript uitzet: het formulier werkt dan niet, een bericht sturen wel. */
+interface Props { taal: Taal }
+const { taal } = Astro.props
+---
+<noscript><p>{TALEN[taal].zonderJs} <a href={INSTAGRAM_BERICHT}>@{STUDIO.instagram}</a></p></noscript>

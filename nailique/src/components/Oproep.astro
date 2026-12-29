@@ -1,0 +1,36 @@
+---
+import { omtrek } from '../lib/vorm'
+import type { Shape } from '../lib/gl/renderer'
+import { TALEN, url, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].oproep
+const skyline: [Shape, number][] = [['ovaal', 5], ['ballerina', 6.6], ['amandel', 5.9], ['vierkant', 7.2], ['amandel', 8.3], ['stiletto', 10.4], ['amandel', 7.9], ['ballerina', 6.3], ['stiletto', 7.5], ['ovaal', 5.3]]
+---
+<section class="op-grond op" aria-labelledby="op-titel">
+  <div class="binnen op__tekst">
+    <h2 id="op-titel" class="reus gelakt">{t.titel}</h2>
+    <p class="lead">{t.tekst}</p>
+    <a class="knop knop--accent op__knop" href={url('afspraak', taal)}>{t.knop}</a>
+  </div>
+  <div class="op__lijn" aria-hidden="true">
+    {skyline.map(([vorm, len]) => <svg viewBox={`0 0 20 ${len * 10}`}><path d={omtrek(vorm, len, 10, 0, 22)} /></svg>)}
+  </div>
+</section>
+
+<style>
+  .op { padding-top: var(--ruimte); overflow: clip; }
+  .op__tekst { display: grid; justify-items: center; text-align: center; gap: clamp(1.3rem, 2.4vw, 2.4rem); }
+  .op__knop { font-size: 1.15em; min-height: 4.2rem; padding-inline: 2rem 3rem; }
+  .op__lijn { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(.25rem, 1.4vw, 1.6rem); align-items: end; padding-inline: var(--marge); margin-top: clamp(3rem, 6vw, 6rem); }
+  .op__lijn svg { width: 100%; height: auto; overflow: visible; transition: translate .7s var(--veer); translate: 0 8%; }
+  .op__lijn path { fill: var(--diep); }
+  @media (hover: hover) { .op__lijn svg:hover { translate: 0 0; } }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      :root:not([data-beweging='uit']) .op__lijn svg { animation: groei linear both; animation-timeline: var(--zichtlijn); animation-range: entry 0% entry 95%; }
+      .op__lijn svg:nth-child(even) { animation-range: entry 8% cover 34% !important; }
+    }
+  }
+  @keyframes groei { from { transform: translateY(88%); } }
+</style>

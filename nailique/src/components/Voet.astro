@@ -1,0 +1,73 @@
+---
+import Woordmerk from './Woordmerk.astro'
+import { KLEUREN } from '../config/kleuren'
+import { INSTAGRAM, STUDIO } from '../config/studio'
+import { TAALCODES, TALEN, url, type Pagina, type Taal } from '../i18n'
+
+interface Props { taal: Taal; pagina: Pagina | 'nietGevonden' }
+const { taal, pagina } = Astro.props
+const t = TALEN[taal]
+const namen = Object.fromEntries(KLEUREN.map((k) => [k.id, t.kleuren[k.id][0]]))
+---
+<footer class="voet op-diep binnen">
+  <div class="voet__rij">
+    <div class="voet__studio">
+      <p class="klein kop">{t.voet.studio}</p>
+      <p><a href={INSTAGRAM} rel="me noopener">@{STUDIO.instagram}</a></p>
+      {STUDIO.adres && <p>{STUDIO.adres.straat}<br />{STUDIO.adres.postcode} {STUDIO.adres.gemeente}</p>}
+      {STUDIO.telefoon && <p><a href={`tel:${STUDIO.telefoon.replace(/\s/g, '')}`}>{STUDIO.telefoon}</a></p>}
+      {STUDIO.email && <p><a href={`mailto:${STUDIO.email}`}>{STUDIO.email}</a></p>}
+    </div>
+    <ul class="voet__lijst">
+      {(['atelier', 'behandelingen', 'verzorging', 'afspraak', 'privacy'] as const).map((p) => <li><a href={url(p, taal)} aria-current={p === pagina ? 'page' : undefined}>{t.nav[p]}</a></li>)}
+    </ul>
+    <ul class="voet__lijst" aria-label={t.nav.taal}>
+      {TAALCODES.map((c) => <li><a href={url(pagina === 'nietGevonden' ? 'home' : pagina, c)} hreflang={TALEN[c].locale} lang={TALEN[c].locale} aria-current={c === taal ? 'true' : undefined}>{TALEN[c].naam}</a></li>)}
+    </ul>
+    <div class="voet__kleur">
+      <p>{t.voet.kleur} <b data-kleurnaam data-namen={JSON.stringify(namen)}>{t.kleuren.cuberdon[0]}</b>. <a href={`${url('home', taal)}#kleurkaart`}>{t.voet.veranderen}</a></p>
+      <button class="voet__beweging" type="button" data-beweging-knop data-stop={t.nav.bewegingUit} data-start={t.nav.bewegingAan}>{t.nav.bewegingUit}</button>
+    </div>
+  </div>
+  <div class="voet__merk" aria-hidden="true"><Woordmerk class="voet__logo" /></div>
+  <div class="voet__klein">
+    <p>{STUDIO.bedrijf ? <>{STUDIO.bedrijf.naam}, {STUDIO.bedrijf.adres}. {t.voet.ondernemingsnummer} {STUDIO.bedrijf.ondernemingsnummer}.</> : <>{t.voet.ondernemingsnummer}{t.dubbelePunt} {t.voet.aanvullen}.</>}</p>
+    {STUDIO.voorstel && <p>{t.voet.voorstel}</p>}
+  </div>
+</footer>
+
+<style>
+  .voet { position: relative; padding-top: clamp(4rem, 8vw, 7rem); padding-bottom: 2rem; overflow: clip; }
+  .voet__rij { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.5fr; gap: 2.5rem; align-items: start; }
+  .voet__studio { display: grid; gap: .6rem; }
+  .voet__lijst { display: grid; gap: .1rem; }
+  .voet__lijst a { display: inline-block; padding: .3rem 0; text-decoration-color: transparent; transition: text-decoration-color .3s; }
+  .voet__lijst a:hover, .voet__lijst a[aria-current] { text-decoration-color: currentColor; }
+  .voet__kleur { display: grid; gap: .8rem; justify-items: start; }
+  .voet__beweging { min-height: 2.75rem; text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .18em; }
+  .voet__merk { margin-top: clamp(4rem, 14vw, 13rem); --nagel-1: var(--accent); --nagel-2: var(--op-diep); --nagel-3: var(--accent); }
+  .voet :global(.voet__logo) { width: 100%; height: auto; }
+  .voet :global(.wm-nagel) { transform-box: fill-box; }
+  .voet__klein { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 2.5rem; margin-top: 1.6rem; font-size: .86em; color: var(--gedempt); }
+  .voet__klein p { max-width: 44em; }
+  @media (max-width: 62rem) {
+    .voet { padding-bottom: calc(6.2rem + env(safe-area-inset-bottom)); }
+    .voet__rij { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 34rem) { .voet__studio, .voet__kleur { grid-column: 1 / -1; } }
+</style>
+
+<script>
+  import { kleurId, opPalet, zetBeweging } from '../scripts/thema'
+
+  const naam = document.querySelector<HTMLElement>('[data-kleurnaam]')
+  const knop = document.querySelector<HTMLButtonElement>('[data-beweging-knop]')
+  const wortel = document.documentElement
+  const werkBij = () => {
+    if (naam) naam.textContent = JSON.parse(naam.dataset.namen!)[kleurId()]
+    if (knop) knop.textContent = (wortel.dataset.beweging === 'uit' ? knop.dataset.start : knop.dataset.stop)!
+  }
+  knop?.addEventListener('click', () => zetBeweging(wortel.dataset.beweging === 'uit'))
+  opPalet(werkBij)
+  werkBij()
+</script>

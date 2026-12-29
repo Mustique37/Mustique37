@@ -1,0 +1,115 @@
+---
+import '@fontsource-variable/grenze-gotisch/wght.css'
+import '@fontsource-variable/familjen-grotesk/wght.css'
+import '../styles/basis.css'
+import kopLetter from '@fontsource-variable/grenze-gotisch/files/grenze-gotisch-latin-wght-normal.woff2?url'
+import tekstLetter from '@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2?url'
+import Nav from '../components/Nav.astro'
+import Voet from '../components/Voet.astro'
+import { KLEUREN } from '../config/kleuren'
+import { GROEPEN } from '../config/behandelingen'
+import { INSTAGRAM, STUDIO } from '../config/studio'
+import { TAALCODES, TALEN, url, vul, type Pagina, type Taal } from '../i18n'
+import { euro, vanafPrijs } from '../lib/keuze'
+import { paletCss } from '../lib/tokens'
+
+interface Props {
+  taal: Taal
+  pagina: Pagina | 'nietGevonden'
+  /** Zonder voettekst, voor het atelier. */
+  kaal?: boolean
+}
+const { taal, pagina, kaal } = Astro.props
+const t = TALEN[taal]
+const { titel } = t.meta[pagina]
+const over = vul(t.meta[pagina].over, Object.fromEntries(GROEPEN.map((g) => [g.id, euro(vanafPrijs([g.id]).prijs, t.locale)])))
+const bestaat = pagina !== 'nietGevonden'
+const hier = bestaat ? new URL(url(pagina, taal), Astro.site).href : undefined
+const og = new URL(`/og/${taal}.jpg`, Astro.site).href
+const verborgen = STUDIO.voorstel || !bestaat
+
+const gegevens = {
+  '@context': 'https://schema.org',
+  '@type': 'NailSalon',
+  name: STUDIO.naam,
+  description: t.meta.home.over,
+  url: new URL('/', Astro.site).href,
+  image: og,
+  sameAs: [INSTAGRAM],
+  currenciesAccepted: 'EUR',
+  paymentAccepted: STUDIO.betalen.join(', '),
+  priceRange: `${euro(Math.min(...GROEPEN.filter((g) => g.soort === 'basis').flatMap((g) => g.regels.map((r) => r.prijs))), t.locale)} - ${euro(Math.max(...GROEPEN.flatMap((g) => g.regels.map((r) => r.prijs))), t.locale)}`,
+  hasOfferCatalog: {
+    '@type': 'OfferCatalog',
+    name: t.nav.behandelingen,
+    itemListElement: GROEPEN.flatMap((g) => g.regels.map((r) => {
+      const [groep, regel] = [t.behandelingen.groepen[g.id][0], t.kaart.regels[r.id][0]]
+      return { '@type': 'Offer', price: r.prijs, priceCurrency: 'EUR', itemOffered: { '@type': 'Service', name: regel === groep ? groep : `${groep}: ${regel}` } }
+    })),
+  },
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: STUDIO.adres?.gemeente ?? STUDIO.stad,
+    addressCountry: 'BE',
+    ...(STUDIO.adres && { streetAddress: STUDIO.adres.straat, postalCode: STUDIO.adres.postcode }),
+  },
+  ...(STUDIO.telefoon && { telephone: STUDIO.telefoon }),
+  ...(STUDIO.email && { email: STUDIO.email }),
+  ...(STUDIO.uren && {
+    openingHoursSpecification: STUDIO.uren.map((u) => ({
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][u.dag],
+      opens: u.van,
+      closes: u.tot,
+    })),
+  }),
+}
+// Voor de eerste verfbeurt: gekozen kleur en beweging terugzetten, zodat de site niet verspringt.
+const vooraf = `(function(d){try{var k=localStorage.getItem('nailique-kleur');if(${JSON.stringify(KLEUREN.map((k) => k.id))}.indexOf(k)>-1)d.dataset.kleur=k;if(localStorage.getItem('nailique-beweging')==='uit')d.dataset.beweging='uit'}catch(e){}d.classList.add('js')})(document.documentElement)`
+---
+<!doctype html>
+<html lang={t.locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script is:inline set:html={vooraf} />
+    <title>{titel}</title>
+    <meta name="description" content={over} />
+    <meta name="theme-color" content={KLEUREN[0].site.grond} />
+    {verborgen && <meta name="robots" content="noindex, nofollow" />}
+    {hier && <link rel="canonical" href={hier} />}
+    {bestaat && TAALCODES.map((c) => <link rel="alternate" hreflang={TALEN[c].locale} href={new URL(url(pagina, c), Astro.site).href} />)}
+    {bestaat && <link rel="alternate" hreflang="x-default" href={new URL(url(pagina, 'nl'), Astro.site).href} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Nailique" />
+    <meta property="og:title" content={titel} />
+    <meta property="og:description" content={over} />
+    <meta property="og:image" content={og} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content={t.locale.replace('-', '_')} />
+    {hier && <meta property="og:url" content={hier} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href={kopLetter} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={tekstLetter} as="font" type="font/woff2" crossorigin />
+    <style is:inline set:html={paletCss} />
+    {bestaat && <script is:inline type="application/ld+json" set:html={JSON.stringify(gegevens)} />}
+    <slot name="kop" />
+  </head>
+  <body class="op-grond">
+    <a class="spring" href="#inhoud">{t.nav.inhoud}</a>
+    <Nav taal={taal} pagina={pagina} />
+    <main id="inhoud" tabindex="-1"><slot /></main>
+    {!kaal && <Voet taal={taal} pagina={pagina} />}
+  </body>
+</html>
+
+<style>
+  .spring { position: fixed; z-index: 100; top: .75rem; left: .75rem; padding: .8rem 1.2rem; background: var(--accent); color: var(--op-accent); border-radius: .8rem; transform: translateY(-160%); transition: transform .25s; }
+  .spring:focus { transform: none; }
+  main:focus { outline: none; }
+</style>

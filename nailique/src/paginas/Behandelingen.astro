@@ -1,0 +1,201 @@
+---
+import Basis from '../layouts/Basis.astro'
+import Oproep from '../components/Oproep.astro'
+import teennagels from '../assets/beelden/kaart-pedicure.webp'
+import rood from '../assets/beelden/los-rood.webp'
+import { GROEPEN } from '../config/behandelingen'
+import { TALEN, url, type Taal } from '../i18n'
+import { REGELS, euro } from '../lib/keuze'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const { behandelingen: t, kaart, locale, dubbelePunt } = TALEN[taal]
+const beelden = import.meta.glob<{ default: ImageMetadata }>('../assets/beelden/regel-*.webp', { eager: true })
+const beeld = (id: string) => beelden[`../assets/beelden/regel-${id}.webp`].default
+const teksten = { regels: kaart.regels, met: kaart.met, en: kaart.en, inbegrepen: kaart.inbegrepen, wacht: t.wacht, wachtVoet: t.wachtVoet, locale }
+const TPO = 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/tpo-nail-products-questions-answers_en'
+---
+<Basis taal={taal} pagina="behandelingen">
+  <header class="bh binnen">
+    <h1 class="reus">{t.titel}</h1>
+    <p class="lead">{t.intro}</p>
+    <p class="bh__naar"><a class="knop" href="#handen">{kaart.handen}</a> <a class="knop knop--open" href="#voeten">{kaart.voeten}</a></p>
+  </header>
+
+  <form class="pl" data-prijslijst={JSON.stringify(teksten)}>
+    {(['handen', 'voeten'] as const).map((waar) => (
+      <section class="rijst" id={waar} style={`--vorige: var(--${waar === 'handen' ? 'grond' : 'inkt'})`} aria-labelledby={`pl-${waar}`}>
+        <div class={`rijst__vlak pl__vlak ${waar === 'handen' ? 'op-inkt' : 'op-diep'}`}>
+          <div class="pl__staal">
+            <h2 class="groot" id={`pl-${waar}`}>{kaart[waar]}</h2>
+            <div class="podium"><canvas aria-hidden="true" data-proef={waar}></canvas><img class="podium__beeld" src={(waar === 'handen' ? rood : teennagels).src} alt="" loading="lazy" /></div>
+          </div>
+          <div class="pl__groepen">
+            {GROEPEN.filter((g) => g.waar === waar).map((g) => (
+              <fieldset class="groep" id={g.id}>
+                <legend class="kop midden">{t.groepen[g.id][0]}</legend>
+                <p class="groep__uitleg">{t.groepen[g.id][1]}</p>
+                {g.regels.map((r) => (
+                  <label class="regel">
+                    <input type="checkbox" name="keuze" value={r.id} />
+                    <img src={beeld(r.id).src} width={beeld(r.id).width} height={beeld(r.id).height} alt="" loading="lazy" decoding="async" />
+                    <span class="regel__naam">{kaart.regels[r.id][0]}{t.noten[r.id] && <small>{t.noten[r.id]}</small>}</span>
+                    <span class="regel__prijs" data-prijs={`${g.soort === 'extra' ? '+ ' : ''}${euro(REGELS[r.id].prijs, locale)}`}>{g.soort === 'extra' && '+ '}{euro(REGELS[r.id].prijs, locale)}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+            {waar === 'voeten' && <p class="pl__cash lead">{t.cash}</p>}
+          </div>
+        </div>
+      </section>
+    ))}
+  </form>
+
+  <section class="vr op-grond binnen" aria-labelledby="vr-titel">
+    <h2 class="groot gelakt" id="vr-titel">{t.vragen.titel}</h2>
+    <div class="vr__lijst">
+      {t.vragen.lijst.map(([vraag, antwoord]) => (
+        <details name="vragen">
+          <summary><span>{vraag}</span><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></summary>
+          <p>{antwoord}{vraag.includes('TPO') && <> <a href={TPO} rel="noopener">{taal === 'nl' ? 'Lees het bij de Europese Commissie' : taal === 'fr' ? 'À lire sur le site de la Commission européenne' : 'Read it at the European Commission'}</a></>}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+  <Oproep taal={taal} />
+
+  <div class="bon op-accent" data-bon inert>
+    <div class="bon__nagel podium podium--weg"><canvas aria-hidden="true" data-proef="klein"></canvas></div>
+    <p class="bon__wat" data-wat role="status"></p>
+    <p class="bon__som"><span class="onzichtbaar">{t.samen}{dubbelePunt} </span><b class="kop" data-som></b></p>
+    <button type="button" class="bon__wis" data-wis aria-label={t.wis} title={t.wis}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></button>
+    <a class="bon__knop" href={url('afspraak', taal)}><span>{t.boek}</span></a>
+  </div>
+</Basis>
+
+<style>
+  .bh { min-height: 92svh; display: grid; align-content: center; justify-items: center; text-align: center; gap: clamp(1.4rem, 2.6vw, 2.6rem); padding-block: 7rem 5rem; }
+  .bh .lead { text-wrap: balance; }
+  .bh__naar { display: flex; gap: .8rem; }
+
+  .pl__vlak { display: grid; grid-template-columns: 1fr 1.18fr; padding-top: clamp(3rem, 6vw, 6rem) !important; }
+  .pl__staal { position: sticky; top: 0; height: 100svh; }
+  .pl__staal h2 { position: absolute; z-index: 0; top: 7.2rem; left: var(--marge); font-size: clamp(3.4rem, 11.5vw, 11.5rem); }
+  .pl__staal .podium { position: absolute; inset: 0; }
+  .pl__staal .podium__beeld { position: absolute; inset: 20% 0 0; height: 62%; width: 100%; object-fit: contain; }
+  :global(.js) .pl__staal .podium:not([data-gl='nee']) .podium__beeld { visibility: hidden; }
+  .pl__groepen { padding: clamp(5rem, 12vw, 11rem) var(--marge) 4rem 0; display: grid; gap: clamp(3.4rem, 6vw, 6rem); }
+  .groep { min-width: 0; scroll-margin-top: 7rem; }
+  .groep legend { padding: 0; }
+  .groep__uitleg { margin: .7rem 0 1.1rem; max-width: 36em; }
+
+  .regel { position: relative; display: grid; grid-template-columns: 1.5rem 6.8rem 1fr auto; align-items: center; gap: 0 1rem; min-height: 4.4rem; padding: .5rem 1.6rem .5rem 1rem; margin-inline: -1rem -1.2rem; cursor: pointer; isolation: isolate; transition: color .25s; }
+  .regel::after { content: ''; position: absolute; z-index: -2; left: 1rem; right: 1.2rem; bottom: 0; height: 1px; background: color-mix(in srgb, var(--voor) 26%, transparent); }
+  /* aangetikt: de regel wordt van riem naar tip gelakt */
+  .regel::before { content: ''; position: absolute; z-index: -1; inset: .18rem 0; border-radius: 1.1rem 4rem 4rem 1.1rem / 50%; background: var(--accent); clip-path: inset(0 100% 0 0); transition: clip-path .5s cubic-bezier(.5, 0, .2, 1); }
+  .regel:has(:checked) { color: var(--op-accent); }
+  .regel:has(:checked)::before { clip-path: inset(0 0 0 0); }
+  .regel img { width: 100%; height: auto; transition: scale .5s var(--veer); }
+  @media (hover: hover) { .regel:hover img { scale: 1.1; } .regel:not(:has(:checked)):hover::before { clip-path: inset(0 calc(100% - .55rem) 0 0); } }
+  .regel__naam { font-weight: 600; font-size: 1.12em; line-height: 1.25; }
+  .regel__naam small { display: block; font-weight: 400; font-size: .84em; line-height: 1.38; margin-top: .15rem; }
+  .regel__prijs { font-family: var(--kop); font-size: clamp(1.7rem, 2.4vw, 2.3rem); line-height: 1; white-space: nowrap; font-weight: 430; font-variant-numeric: lining-nums; }
+  .regel input { appearance: none; width: 1.25rem; height: 1.95rem; margin: 0; border-radius: 50% 50% 36% 36% / 62% 62% 24% 24%; border: 2px solid currentColor; cursor: pointer; transition: background-color .2s; }
+  .regel input:checked { background: currentColor; }
+  .regel:has(:focus-visible) { outline: 3px solid currentColor; outline-offset: -2px; border-radius: 1.1rem 4rem 4rem 1.1rem / 50%; }
+  .regel input:focus-visible { outline: none; }
+  .regel:has(:disabled) { cursor: default; }
+  .regel:has(:disabled) :is(img, input) { opacity: .45; }
+  .regel:has(:disabled)::before { display: none; }
+  .regel__prijs[data-stand='inbegrepen'] { font-family: var(--tekst); font-size: 1rem; font-weight: 600; }
+  :global(:root:not(.js)) .regel { grid-template-columns: 6.8rem 1fr auto; cursor: default; }
+  :global(:root:not(.js)) .regel input { display: none; }
+  .pl__cash { border-top: 2px solid currentColor; padding-top: 1.2rem; }
+
+  .vr { display: grid; grid-template-columns: 1fr 1.5fr; gap: 3rem 5rem; padding-block: var(--ruimte); align-items: start; }
+  .vr h2 { position: sticky; top: 7.5rem; }
+  .vr__lijst { border-top: 2px solid currentColor; }
+  .vr details { border-bottom: 1px solid color-mix(in srgb, var(--voor) 30%, transparent); }
+  .vr summary { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; padding: 1.15rem 0; cursor: pointer; list-style: none; font-weight: 600; font-size: 1.14em; line-height: 1.3; }
+  .vr summary::-webkit-details-marker { display: none; }
+  .vr summary svg { flex: none; transition: rotate .4s var(--veer); }
+  .vr [open] summary svg { rotate: 135deg; }
+  .vr details p { padding: 0 3rem 1.5rem 0; max-width: 40em; }
+
+  .bon { position: fixed; z-index: 50; left: 50%; bottom: 1.2rem; translate: -50% calc(100% + 3rem); width: min(100vw - 2 * var(--marge), 62rem); min-height: 4.4rem; display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0 1.2rem; padding-left: 1.6rem; border-radius: 1.2rem 4rem 4rem 1.2rem / 50%; box-shadow: 0 1.2rem 3rem -1rem color-mix(in srgb, var(--diep) 80%, transparent), 0 0 0 1px color-mix(in srgb, var(--op-accent) 16%, transparent); transition: translate .65s var(--uit), visibility 0s .65s; visibility: hidden; }
+  .bon[data-op] { translate: -50% 0; visibility: visible; transition: translate .65s var(--uit); }
+  .bon__nagel { display: none; }
+  .bon__wat { line-height: 1.25; font-weight: 550; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .bon__wat::first-letter { text-transform: uppercase; }
+  .bon__som b { font-size: 2.3rem; line-height: 1; white-space: nowrap; font-variant-numeric: lining-nums; }
+  .bon__wis { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; }
+  .bon__wis:hover { background: color-mix(in srgb, var(--voor) 14%, transparent); }
+  .bon__knop { align-self: stretch; display: flex; align-items: center; padding: 0 2.6rem 0 1.8rem; background: var(--inkt); color: var(--grond); font-weight: 650; text-decoration: none; border-radius: 1rem 4rem 4rem 1rem / 50%; transition: padding .5s var(--veer); }
+  @media (hover: hover) { .bon__knop:hover { padding-right: 3.4rem; } }
+
+  @media (max-width: 62rem) {
+    .bh { min-height: 80svh; padding-block: 4rem 3rem; }
+    .pl__vlak { grid-template-columns: 1fr; }
+    .pl__staal { position: relative; height: 24rem; }
+    .pl__staal h2 { top: 0; left: 0; right: 0; text-align: center; font-size: clamp(4.4rem, 22vw, 8rem); }
+    .pl__groepen { padding: 1rem var(--marge) 3rem; }
+    .regel { grid-template-columns: 1.3rem 4.9rem 1fr auto; gap: 0 .75rem; padding: .55rem 1.2rem .55rem .7rem; margin-inline: -.7rem -.9rem; }
+    .regel::after { left: .7rem; right: .9rem; }
+    .vr { grid-template-columns: 1fr; }
+    .vr h2 { position: static; }
+    .bon { bottom: calc(5.1rem + env(safe-area-inset-bottom)); width: calc(100vw - 1.6rem); grid-template: 'nagel som knop' auto 'nagel wat knop' auto / 3.3rem minmax(0, 1fr) auto; align-content: center; padding-left: .5rem; gap: 0 .5rem; min-height: 4.3rem; }
+    .bon__nagel { display: block; grid-area: nagel; align-self: end; position: absolute; left: 0; bottom: 0; width: 100%; height: 6.6rem; pointer-events: none; }
+    .bon__wat { grid-area: wat; font-size: .84rem; line-height: 1.2; }
+    .bon__som { grid-area: som; line-height: 1; }
+    .bon__som b { font-size: 1.75rem; }
+    .bon__wis { display: none; }
+    .bon__knop { grid-area: knop; grid-row: 1 / 3; margin-block: -1px; padding: 0 1.7rem 0 1.1rem; max-width: 8.6rem; min-height: 4.3rem; line-height: 1.15; font-size: .95rem; }
+  }
+  @media (max-width: 24rem) {
+    .regel { grid-template-columns: 1.3rem 3.5rem minmax(0, 1fr) auto; gap: 0 .6rem; }
+    .regel__prijs { font-size: 1.5rem; }
+    .bon__knop { max-width: 7.4rem; padding: 0 1.3rem 0 .9rem; }
+  }
+</style>
+
+<script>
+  import { Proef } from '../scripts/proef'
+  import { REGELS, bewaarKeuze, euro, inWoorden, leesKeuze, status, totaal, wissel, type Keuze } from '../lib/keuze'
+  import type { RegelId } from '../config/behandelingen'
+
+  const lijst = document.querySelector<HTMLElement>('[data-prijslijst]')!
+  const t = JSON.parse(lijst.dataset.prijslijst!)
+  const bon = document.querySelector<HTMLElement>('[data-bon]')!
+  const wat = bon.querySelector<HTMLElement>('[data-wat]')!
+  const som = bon.querySelector<HTMLElement>('[data-som]')!
+  const vakjes = [...lijst.querySelectorAll<HTMLInputElement>('input[name="keuze"]')]
+  let keuze: Keuze = leesKeuze()
+
+  const proeven = (['handen', 'voeten'] as const).map((waar) => new Proef(lijst.querySelector<HTMLCanvasElement>(`[data-proef="${waar}"]`)!, waar, keuze))
+  proeven.push(new Proef(bon.querySelector('canvas')!, 'handen', keuze, true))
+  proeven.forEach((p) => p.monteer())
+
+  const toon = () => {
+    for (const v of vakjes) {
+      const id = v.value as RegelId
+      const s = status(keuze, id)
+      v.checked = keuze.includes(id)
+      v.disabled = s !== 'kan'
+      const regel = v.closest<HTMLElement>('.regel')!
+      const prijs = regel.querySelector<HTMLElement>('[data-prijs]')!
+      prijs.textContent = s === 'inbegrepen' ? t.inbegrepen : prijs.dataset.prijs!
+      prijs.dataset.stand = s
+      regel.title = s === 'wacht' ? (REGELS[id].groep.waar === 'voeten' ? t.wachtVoet : t.wacht) : ''
+    }
+    if (keuze.length) {
+      wat.textContent = inWoorden(keuze, t)
+      som.textContent = euro(totaal(keuze), t.locale)
+    } else wat.textContent = ''
+    bon.toggleAttribute('data-op', keuze.length > 0)
+    bon.inert = !keuze.length
+    bewaarKeuze(keuze)
+  }
+  vakjes.forEach((v) => v.addEventListener('change', () => { keuze = wissel(keuze, v.value as RegelId); toon(); proeven.forEach((p) => p.toon(keuze)) }))
+  bon.querySelector('[data-wis]')!.addEventListener('click', () => { keuze = []; toon(); proeven.forEach((p) => p.toon(keuze)) })
+  toon()
+</script>

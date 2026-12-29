@@ -1,0 +1,372 @@
+---
+import Basis from '../layouts/Basis.astro'
+import ZonderJs from '../components/ZonderJs.astro'
+import stalenAfwerking from '../assets/beelden/stalen-afwerking.webp'
+import stalenArt from '../assets/beelden/stalen-art.webp'
+import stalenLak from '../assets/beelden/stalen-lak.webp'
+import { KLEUREN } from '../config/kleuren'
+import { TALEN, url, vul, type Taal } from '../i18n'
+import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
+import { HUID, LENGTES, TWEEDE, tweedeNaam } from '../lib/ontwerp'
+import { omtrek } from '../lib/vorm'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const alles = TALEN[taal]
+const t = alles.atelier
+const tabs = ['kleur', 'art', 'vorm'] as const
+const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, ballerina: 6, stiletto: 6.6 }
+---
+<Basis taal={taal} pagina="atelier" kaal>
+  <div class="at" data-atelier data-taal={taal} data-afspraak={url('afspraak', taal)}>
+    <div class="at__toneel podium">
+      <canvas role="img" aria-label={t.beeld} data-doek></canvas>
+      <div class="at__kop"><h1 class="midden">{t.titel}</h1><p>{t.intro}</p></div>
+      <svg class="at__plat" viewBox="-2 -2 136 78" aria-hidden="true">
+        {[4, 0, 1, 2, 3].map((v, i) => <path d={omtrek('amandel', 4.6, 10, 0.9, 16)} data-mini={v} transform={`translate(${i * 28} ${[28, 9, 0, 6, 18][i]})`} />)}
+      </svg>
+      <p class="at__geen" role="note">{t.geenGl}</p>
+      <div class="at__zonder"><ZonderJs taal={taal} /></div>
+    </div>
+
+    <form class="at__paneel op-inkt" autocomplete="off">
+      <fieldset class="at__welke">
+        <legend class="onzichtbaar">{t.welke}</legend>
+        <label class="at__alle"><input type="radio" name="welke" value="-1" checked /><span>{t.alle}</span></label>
+        {[4, 0, 1, 2, 3].map((i) => <label title={t.vingers[i]}><input type="radio" name="welke" value={i} /><svg viewBox="0 0 20 46" aria-hidden="true"><path d={omtrek('amandel', 4.6, 10, 0.9, 16)} data-mini={i} /></svg><span class="onzichtbaar">{t.vingers[i]}</span></label>)}
+      </fieldset>
+
+      <div class="at__tabs" role="group" aria-label={t.titel}>
+        {tabs.map((id, i) => <button type="button" data-tab={id} aria-pressed={i === 0 ? 'true' : 'false'}>{t.tabs[i]}</button>)}
+      </div>
+
+      <div class="at__delen">
+        <fieldset data-deel="kleur" data-actief>
+          <legend>{t.kleur} <b data-nu="kleur"></b></legend>
+          <div class="stalen">
+            {KLEUREN.map((k, i) => <label class="staal" style={`--i:${i};--n:${KLEUREN.length};--vel:url(${stalenLak.src})`} title={alles.kleuren[k.id][0]}><input type="radio" name="kleur" value={i} /><span class="onzichtbaar">{alles.kleuren[k.id][0]}</span></label>)}
+          </div>
+        </fieldset>
+        <fieldset data-deel="kleur" data-actief>
+          <legend>{t.afwerking} <b data-nu="afwerking"></b></legend>
+          <div class="stalen">
+            {FINISHES.map((f, i) => <label class="staal" style={`--i:${i};--n:${FINISHES.length};--vel:url(${stalenAfwerking.src})`} title={alles.afwerkingen[f]}><input type="radio" name="afwerking" value={i} /><span class="onzichtbaar">{alles.afwerkingen[f]}</span></label>)}
+          </div>
+        </fieldset>
+        <fieldset data-deel="art">
+          <legend>{t.art} <b data-nu="art"></b></legend>
+          <div class="stalen">
+            {ARTS.map((a, i) => <label class="staal" style={`--i:${i};--n:${ARTS.length};--vel:url(${stalenArt.src})`} title={alles.arts[a]}><input type="radio" name="art" value={i} /><span class="onzichtbaar">{alles.arts[a]}</span></label>)}
+          </div>
+        </fieldset>
+        <fieldset data-deel="art" class="at__tweede" data-tweede>
+          <legend>{t.tweede} <b data-nu="tweede"></b></legend>
+          <div class="stippen">
+            {TWEEDE.map((k, i) => <label style={`--lak:${k.hex}`} title={tweedeNaam(i, alles)}><input type="radio" name="tweede" value={i} /><span class="onzichtbaar">{tweedeNaam(i, alles)}</span></label>)}
+          </div>
+        </fieldset>
+        <fieldset data-deel="vorm">
+          <legend>{t.vorm} <b data-nu="vorm"></b></legend>
+          <div class="vormen">
+            {SHAPE_KEYS.map((v, i) => <label title={alles.vormen.namen[v]}><input type="radio" name="vorm" value={i} /><svg viewBox={`0 ${icoonLengte[v] * 10 - 66} 20 66`} aria-hidden="true"><path d={omtrek(v, icoonLengte[v], 10, 0.9, 30)} /></svg><span class="onzichtbaar">{alles.vormen.namen[v]}</span></label>)}
+          </div>
+          <label class="at__lengte"><span>{t.lengte} <b data-nu="lengte"></b></span><input class="schuif" type="range" name="lengte" min="0" max={LENGTES - 1} step="1" /></label>
+        </fieldset>
+        <fieldset data-deel="vorm">
+          <legend>{t.huid}</legend>
+          <div class="stippen stippen--huid">
+            {HUID.map((h, i) => <label style={`--lak:${h}`}><input type="radio" name="huid" value={i} /><span class="onzichtbaar">{vul(t.huidtint, { n: i + 1, totaal: HUID.length })}</span></label>)}
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="at__acties">
+        <button type="button" data-doe="verras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5c4 0 5 10 9 10H20m-3-3 3 3-3 3M4 17h3.5c1.4 0 2.4-1.2 3.2-2.8M20 7h-3.5c-1.4 0-2.4 1.2-3.2 2.8M17 4l3 3-3 3" /></svg><span>{t.verras}</span></button>
+        <button type="button" data-doe="terug" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -1.5)" /></svg><span>{t.terug}</span></button>
+        <button type="button" data-doe="deel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6" /></svg><span>{t.deel}</span></button>
+        <button type="button" data-doe="bewaar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 17v3h14v-3" /></svg><span>{t.bewaar}</span></button>
+      </div>
+      <div class="at__slot">
+        <p class="at__set" data-set aria-live="polite"></p>
+        <p class="at__prijs"><span>{t.richtprijs}</span> <b class="kop" data-prijs></b></p>
+        <a class="knop knop--accent" href={url('afspraak', taal)} data-boek>{t.boek}</a>
+        <small>{t.richtuitleg}</small>
+      </div>
+      <p class="at__meld" role="status" data-meld></p>
+    </form>
+  </div>
+</Basis>
+
+<style>
+  .at { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(28rem, 1fr); height: 100svh; min-height: 43rem; }
+  /* een lichtvlek op de wand houdt nagels en achtergrond uit elkaar, ook als ze dezelfde kleur hebben */
+  /* de gloed blijft uit de buurt van de tekst linksboven, anders zakt het contrast bij een paar lakken */
+  .at__toneel { --lijn: 83.5%; --gloed: 36% 46% at 62% 45%; overflow: clip; background:
+    linear-gradient(transparent var(--lijn), var(--diep) calc(var(--lijn) + 1px)),
+    radial-gradient(var(--gloed), color-mix(in oklab, var(--grond), var(--inkt) 30%), color-mix(in oklab, var(--grond), var(--inkt) 15%) 42%, color-mix(in oklab, var(--grond), var(--inkt) 4%) 78%, transparent 100%),
+    var(--grond); }
+  .at__kop { position: absolute; z-index: 1; left: var(--marge); top: 7rem; max-width: clamp(10.5rem, 17vw, 15rem); pointer-events: none; }
+  .at__kop h1 { font-size: clamp(2.6rem, 4.4vw, 4.4rem); }
+  .at__kop p { margin-top: .7rem; }
+  .at__plat { display: none; position: absolute; left: 50%; top: 50%; width: min(58%, 26rem); translate: -56% -42%; }
+  .at__plat path { fill: var(--accent); stroke: var(--inkt); stroke-width: .8; transition: fill .4s; }
+  [data-gl='nee'] .at__plat, :global(:root:not(.js)) .at__plat { display: block; }
+  .at__geen { display: none; position: absolute; left: var(--marge); right: 6rem; bottom: 2rem; color: var(--op-diep); }
+  [data-gl='nee'] .at__geen { display: block; }
+  .at__zonder { position: absolute; left: var(--marge); right: 6rem; bottom: 2rem; color: var(--op-diep); }
+
+  .at__paneel { position: relative; z-index: 1; display: flex; flex-direction: column; gap: clamp(.9rem, 2.1svh, 1.5rem); margin-left: -4.5rem; padding: 6.8rem var(--marge) 1.3rem 5.6rem; overflow-y: auto; border-radius: 4.5rem 0 0 4.5rem / 50%; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--voor) 40%, transparent) transparent; }
+  .at__paneel legend { font-weight: 600; padding: 0; margin-bottom: .5rem; }
+  .at__paneel legend b, .at__lengte b { font-weight: 400; margin-left: .35em; }
+
+  .at__welke { display: flex; align-items: end; gap: .1rem; }
+  .at__welke label { position: relative; cursor: pointer; display: grid; place-items: end center; min-width: 2.9rem; height: 3.5rem; }
+  .at__welke input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .at__welke svg { height: 2.5rem; width: auto; overflow: visible; transform-origin: 50% 100%; transition: scale .45s var(--veer); }
+  .at__welke path { fill: transparent; stroke: var(--voor); stroke-width: 1.4; vector-effect: non-scaling-stroke; transition: fill .4s; }
+  .at__welke :checked + svg { scale: 1.32; }
+  .at__alle { margin-right: auto; }
+  .at__alle span { padding: .55rem 1.5rem .65rem 1rem; border-radius: .8rem 2.6rem 2.6rem .8rem / 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--voor) 35%, transparent); font-weight: 600; white-space: nowrap; transition: background-color .25s, color .25s; }
+  .at__alle :checked + span { background: var(--voor); color: var(--achter); box-shadow: none; }
+  .at__welke label:has(:focus-visible), .stalen label:has(:focus-visible), .stippen label:has(:focus-visible), .vormen label:has(:focus-visible) { outline: 3px solid currentColor; outline-offset: 1px; border-radius: 8px; }
+
+  .at__tabs { display: flex; gap: clamp(1.4rem, 2.2vw, 2.2rem); border-bottom: 1px solid color-mix(in srgb, var(--voor) 28%, transparent); }
+  .at__tabs button { min-height: 2.75rem; white-space: nowrap; font-weight: 600; font-size: 1.08em; color: var(--gedempt); border-bottom: 3px solid transparent; margin-bottom: -1px; transition: color .2s, border-color .2s; }
+  .at__tabs button:hover { color: var(--voor); }
+  .at__tabs [aria-pressed='true'] { color: var(--voor); border-color: currentColor; }
+  .at__delen { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.8rem, 1.9svh, 1.4rem); align-content: start; min-height: 21.5rem; }
+  .at__delen fieldset:not([data-actief]) { display: none; }
+
+  .stalen { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .35rem .15rem; }
+  .staal { position: relative; display: block; aspect-ratio: .56; max-height: 5.4rem; cursor: pointer; }
+  .staal input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; background: var(--vel) calc(var(--i) * 100% / (var(--n) - 1)) 50% / calc(var(--n) * 100%) auto no-repeat; transform-origin: 50% 90%; transition: scale .45s var(--veer); }
+  .staal::after { content: ''; position: absolute; left: 50%; bottom: -.15rem; width: 1.1rem; height: 3px; border-radius: 3px; background: currentColor; translate: -50% 0; scale: 0 1; transition: scale .3s var(--uit); }
+  .staal:has(:checked)::after { scale: 1 1; }
+  .staal :checked { scale: 1.13; }
+  @media (hover: hover) { .staal:hover input:not(:checked) { scale: 1.07; } }
+  .staal input:focus-visible, .stippen input:focus-visible { outline: none; }
+
+  .stippen { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .stippen label { display: grid; place-items: center; min-height: 2.6rem; cursor: pointer; }
+  .stippen input { appearance: none; margin: 0; width: 1.6rem; height: 1.6rem; border-radius: 50%; cursor: pointer; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .6) 0 12%, transparent 26%) var(--lak); box-shadow: 0 0 0 1px color-mix(in srgb, var(--voor) 30%, transparent); transition: box-shadow .2s, scale .35s var(--veer); }
+  .stippen input:checked { box-shadow: 0 0 0 3px var(--achter), 0 0 0 5px var(--voor); }
+  .stippen--huid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stippen--huid input { width: 2.2rem; height: 2.2rem; background: var(--lak); }
+  .at__tweede { transition: opacity .3s; }
+  .at__tweede:disabled { opacity: .35; }
+
+  .vormen { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .vormen label { position: relative; display: grid; place-items: center; padding: .4rem 0; cursor: pointer; border-radius: 10px; }
+  .vormen input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+  .vormen svg { height: 4.4rem; width: auto; overflow: visible; }
+  .vormen path { fill: transparent; stroke: currentColor; stroke-width: 1.8; vector-effect: non-scaling-stroke; transition: fill .3s, stroke-width .3s; }
+  .vormen :checked + svg path { fill: var(--accent); stroke-width: 3.2; }
+  .at__lengte { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1.2rem; margin-top: .5rem; font-weight: 600; }
+  .at__lengte b { display: inline-block; min-width: 5.4em; }
+
+  .at__acties { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-block: auto .3rem; }
+  .at__acties button { display: grid; justify-items: center; align-content: start; gap: .2rem; min-height: 3.9rem; padding: .5rem .3rem .4rem; border-radius: 1rem; font-size: .86em; font-weight: 550; line-height: 1.15; transition: background-color .25s; }
+  .at__acties button:hover:enabled { background: color-mix(in srgb, var(--voor) 11%, transparent); }
+  .at__acties button:disabled { opacity: .4; cursor: default; }
+  .at__acties svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* prijs en boekknop blijven altijd in beeld, ook als het paneel moet scrollen */
+  .at__slot { position: sticky; bottom: -1.3rem; z-index: 1; margin-bottom: -1.3rem; padding: .9rem 0 1.3rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 1.2rem; border-top: 2px solid currentColor; background: var(--achter); }
+  /* altijd twee regels hoog, zodat de knoppen erboven niet verspringen */
+  .at__set { grid-column: 1 / -1; display: grid; align-items: center; line-height: 1.35; min-height: 2.7em; }
+  .at__prijs { white-space: nowrap; }
+  .at__prijs b { font-size: 2.6rem; line-height: 1; font-variant-numeric: lining-nums; margin-left: .15em; }
+  .at__slot small { grid-column: 1 / -1; color: var(--gedempt); line-height: 1.35; font-size: .82em; }
+  .at__meld { position: absolute; left: 5.6rem; right: var(--marge); bottom: 1.4rem; padding: .85rem 1.4rem; border-radius: 1rem 3rem 3rem 1rem / 50%; background: var(--diep); color: var(--op-diep); font-weight: 600; opacity: 0; translate: 0 .8rem; pointer-events: none; transition: opacity .3s, translate .45s var(--uit); }
+  .at__meld[data-op] { opacity: 1; translate: 0 0; }
+
+  @media (min-width: 62.01rem) and (max-height: 58rem) {
+    .at__paneel { padding-top: 6.3rem; gap: .65rem; }
+    .at__welke label { height: 3rem; }
+    .at__welke svg { height: 2.1rem; }
+    .at__tabs button { min-height: 2.5rem; }
+    .at__delen { min-height: 17.6rem; gap: .6rem; }
+    .at__paneel legend { margin-bottom: .3rem; }
+    .staal { max-height: clamp(3.9rem, 20svh - 6.3rem, 5.4rem); }
+    .vormen svg { height: 3.6rem; }
+    .stippen label { min-height: 2.2rem; }
+    .at__acties button { min-height: 3.2rem; padding-block: .35rem .2rem; gap: 0; }
+    .at__acties svg { width: 1.4rem; height: 1.4rem; }
+    .at__slot { padding-top: .6rem; gap: .2rem 1.2rem; }
+    .at__set { font-size: .92em; }
+    .at__prijs b { font-size: 2.2rem; }
+  }
+  @media (min-width: 62.01rem) and (max-height: 48.1rem) {
+    .at__paneel { padding-top: 5.7rem; gap: .5rem; }
+    .at__delen { min-height: 16.2rem; }
+    .at__acties button { min-height: 2.9rem; }
+    .at__slot { padding-top: .45rem; }
+    .at__prijs b { font-size: 2rem; }
+  }
+  @media (max-width: 62rem) {
+    .at { display: block; height: auto; min-height: 0; }
+    .at__toneel { --gloed: 44% 46% at 63% 54%; position: sticky; top: 0; height: 52svh; min-height: 20rem; }
+    .at__kop { left: 1.1rem; top: 1rem; max-width: 6.8rem; }
+    .at__kop h1 { font-size: 2.1rem; }
+    .at__kop p { font-size: .9rem; line-height: 1.3; margin-top: .4rem; }
+    .at__geen, .at__zonder { right: var(--marge); bottom: 2.9rem; font-size: .95rem; line-height: 1.35; }
+    .at__plat { translate: -50% -62%; }
+    .at__toneel[data-gl='nee'], :global(:root:not(.js)) .at__toneel { --lijn: 70%; }
+    .at__paneel { margin: -2.2rem 0 0; padding: 1.4rem var(--marge) calc(6rem + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0 / 2.2rem 2.2rem 0 0; min-height: 50svh; overflow: visible; gap: .75rem; }
+    .at__welke { justify-content: space-between; padding-top: .3rem; }
+    .at__welke label { min-width: 2.75rem; }
+    .at__alle { margin-right: 0; }
+    .at__alle span { padding: .5rem 1.2rem .6rem .8rem; font-size: .95rem; }
+    .at__tabs { justify-content: space-between; }
+    .at__delen { gap: .7rem; min-height: 0; }
+    .at__paneel legend { margin-bottom: 0; }
+    .stalen, .stippen:not(.stippen--huid) { overflow-x: auto; margin-inline: calc(var(--marge) * -1); scrollbar-width: none; }
+    .stalen { grid-template-columns: repeat(16, 2.9rem); padding: .95rem var(--marge) .5rem; scroll-snap-type: x proximity; }
+    .staal { max-height: none; height: 5.2rem; aspect-ratio: auto; scroll-snap-align: center; }
+    .stippen:not(.stippen--huid) { grid-template-columns: repeat(20, 2.75rem); padding: .4rem var(--marge); }
+    .stippen input { width: 1.8rem; height: 1.8rem; }
+    .stippen--huid input { width: 2.5rem; height: 2.5rem; }
+    .at__slot { position: static; margin-bottom: 0; padding-bottom: 0; }
+    .at__set { min-height: 0; }
+    .at__meld { position: fixed; left: 1rem; right: 1rem; bottom: calc(5.4rem + env(safe-area-inset-bottom)); z-index: 30; }
+  }
+  @media (max-width: 24rem) {
+    .at__slot { grid-template-columns: minmax(0, 1fr); }
+    .at__alle span { padding: .5rem .9rem .6rem .6rem; }
+    .at__welke label { min-width: 2.2rem; }
+  }
+  @media (max-width: 22.4rem) {
+    .at__acties { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .5rem; }
+    .at__acties button { grid-auto-flow: column; justify-content: start; align-items: center; gap: .6rem; min-height: 2.9rem; text-align: left; }
+  }
+</style>
+
+<script>
+  import { Atelier } from '../scripts/atelier'
+  import { KLEUREN } from '../config/kleuren'
+  import { TALEN, type Taal } from '../i18n'
+  import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
+  import { REGELS, bewaarKeuze, euro, inWoorden, leesKeuze, totaal } from '../lib/keuze'
+  import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, type Lak, type Ontwerp } from '../lib/ontwerp'
+  import { omtrek } from '../lib/vorm'
+  import { bewaarStory } from '../scripts/story'
+
+  const huis = document.querySelector<HTMLElement>('[data-atelier]')!
+  const t = TALEN[huis.dataset.taal as Taal]
+  const vorm = huis.querySelector('form')!
+  const doek = huis.querySelector<HTMLCanvasElement>('[data-doek]')!
+  const $ = <T extends HTMLElement>(s: string) => huis.querySelector<T>(s)!
+  const SLEUTEL = 'nailique-set'
+
+  const uitAdres = () => {
+    const h = new URLSearchParams(location.hash.slice(1))
+    const set = decodeer(h.get('set'))
+    if (set) return set
+    const k = KLEUREN.findIndex((x) => x.id === h.get('lak'))
+    if (k < 0) return null
+    // vanaf de kleurkaart: het voorbeeldontwerp van die lak
+    const lak: Lak = { kleur: k, afwerking: FINISHES.indexOf(KLEUREN[k].finish), art: 0, tweede: KLEUREN.length }
+    const o = kopie(BEGIN)
+    o.vorm = SHAPE_KEYS.indexOf(KLEUREN[k].vorm)
+    o.nagels = o.nagels.map((_, i) => ({ ...lak, art: i === 1 || i === 2 ? ARTS.indexOf(KLEUREN[k].ontwerp) : 0, tweede: i === 1 || i === 2 ? dichtst(KLEUREN[k].art) : KLEUREN.length }))
+    return o
+  }
+  const dichtst = (hex: string) => {
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+    const d = rgb(hex)
+    const af = [...KLEUREN.map((k) => k.hex), '#FFFFFF', '#17121A', '#EFBF4A', '#D3D7E0'].map((h) => rgb(h).reduce((s, v, i) => s + (v - d[i]) ** 2, 0))
+    return af.indexOf(Math.min(...af))
+  }
+  const bewaard = () => { try { return decodeer(localStorage.getItem(SLEUTEL)) } catch { return null } }
+
+  let o: Ontwerp = uitAdres() ?? bewaard() ?? kopie(BEGIN)
+  let welke = -1
+  const vorige: string[] = []
+  const scene = new Atelier(doek, o, { opTik: (i) => kiesNagel(i === welke ? -1 : i) })
+
+  const radios = (naam: string, waarde: number) => vorm.querySelectorAll<HTMLInputElement>(`input[name="${naam}"]`).forEach((r) => { r.checked = +r.value === waarde })
+  const nu = (naam: string, tekst: string) => { $(`[data-nu="${naam}"]`).textContent = tekst }
+
+  function toon() {
+    const lak = welke < 0 ? hoofdlak(o) : o.nagels[welke]
+    radios('welke', welke)
+    radios('kleur', lak.kleur); radios('afwerking', lak.afwerking); radios('art', lak.art); radios('tweede', lak.tweede)
+    radios('vorm', o.vorm); radios('huid', o.huid)
+    const schuif = vorm.elements.namedItem('lengte') as HTMLInputElement
+    schuif.value = String(o.lengte)
+    schuif.setAttribute('aria-valuetext', lengteWoord(o, t))
+    nu('kleur', t.kleuren[KLEUREN[lak.kleur].id][0]); nu('afwerking', t.afwerkingen[FINISHES[lak.afwerking]]); nu('art', t.arts[ARTS[lak.art]])
+    nu('tweede', metTweede(lak.art) ? tweedeNaam(lak.tweede, t) : ''); nu('vorm', t.vormen.namen[SHAPE_KEYS[o.vorm]]); nu('lengte', lengteWoord(o, t))
+    $<HTMLFieldSetElement>('[data-tweede]').disabled = !metTweede(lak.art)
+    const lijn = omtrek(SHAPE_KEYS[o.vorm], 3.5 + o.lengte * 0.1, 10, 0.9, 16)
+    huis.querySelectorAll<SVGPathElement>('[data-mini]').forEach((p) => { p.style.fill = KLEUREN[o.nagels[+p.dataset.mini!].kleur].hex; p.setAttribute('d', lijn) })
+
+    const lijst = opDeLijst(o)
+    $('[data-set]').textContent = beschrijfKort(o, t)
+    doek.setAttribute('aria-label', `${t.atelier.beeld} ${beschrijf(o, t)}.`)
+    const prijs = $('[data-prijs]')
+    prijs.textContent = euro(totaal(lijst), t.locale)
+    prijs.title = inWoorden(lijst, t.kaart)
+    const code = codeer(o)
+    $<HTMLAnchorElement>('[data-boek]').href = `${huis.dataset.afspraak}#set=${code}`
+    $<HTMLButtonElement>('[data-doe="terug"]').disabled = !vorige.length
+    history.replaceState(null, '', `#set=${code}`)
+    try { localStorage.setItem(SLEUTEL, code) } catch { /* privémodus */ }
+  }
+  function wijzig(nieuw: Ontwerp) {
+    const oud = codeer(o)
+    if (oud === codeer(nieuw)) return
+    vorige.push(oud)
+    if (vorige.length > 60) vorige.shift()
+    o = nieuw
+    scene.toon(o)
+    toon()
+  }
+  function kiesNagel(i: number) {
+    welke = i
+    scene.zoom(i)
+    toon()
+  }
+
+  vorm.addEventListener('submit', (e) => e.preventDefault())
+  vorm.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement
+    const v = +el.value
+    if (el.name === 'welke') return kiesNagel(v)
+    const n = kopie(o)
+    if (el.name === 'vorm' || el.name === 'huid' || el.name === 'lengte') n[el.name] = v
+    else n.nagels.forEach((lak, i) => { if (welke < 0 || i === welke) lak[el.name as keyof Lak] = v })
+    wijzig(n)
+  })
+  huis.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    huis.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    huis.querySelectorAll<HTMLElement>('[data-deel]').forEach((d) => d.toggleAttribute('data-actief', d.dataset.deel === b.dataset.tab))
+  }))
+
+  let klok = 0
+  const meld = (tekst: string) => {
+    const m = $('[data-meld]')
+    m.textContent = tekst
+    m.toggleAttribute('data-op', true)
+    clearTimeout(klok)
+    klok = window.setTimeout(() => { m.removeAttribute('data-op'); m.textContent = '' }, 3200)
+  }
+  const doe: Record<string, () => unknown> = {
+    verras: () => { if (welke >= 0) { welke = -1; scene.zoom(-1) } wijzig(verras(o)) },
+    terug: () => { const c = decodeer(vorige.pop()); if (c) { o = c; scene.toon(o); toon() } },
+    deel: async () => {
+      const link = location.href
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ title: document.title, text: beschrijf(o, t), url: link }).catch(() => {})
+      try { await navigator.clipboard.writeText(link); meld(t.atelier.gekopieerd) } catch { meld(t.atelier.mislukt) }
+    },
+    bewaar: async () => { try { if (await bewaarStory(scene, o, t)) meld(t.atelier.bewaard) } catch (fout) { console.warn(fout); meld(t.atelier.mislukt) } },
+  }
+  huis.querySelectorAll<HTMLButtonElement>('[data-doe]').forEach((b) => b.addEventListener('click', () => doe[b.dataset.doe!]()))
+
+  $('[data-boek]').addEventListener('click', () => {
+    // voeten die al op de lijst stonden, blijven staan
+    bewaarKeuze([...opDeLijst(o), ...leesKeuze().filter((id) => REGELS[id].groep.waar === 'voeten' || id === 'verwijderen')])
+  })
+  addEventListener('hashchange', () => { const n = uitAdres(); if (n && codeer(n) !== codeer(o)) wijzig(n) })
+
+  toon()
+  scene.monteer()
+</script>

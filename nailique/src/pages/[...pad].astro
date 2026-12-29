@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from 'astro'
+import Afspraak from '../paginas/Afspraak.astro'
+import Atelier from '../paginas/Atelier.astro'
+import Behandelingen from '../paginas/Behandelingen.astro'
+import Home from '../paginas/Home.astro'
+import Privacy from '../paginas/Privacy.astro'
+import Verzorging from '../paginas/Verzorging.astro'
+import { PADEN, PAGINAS, TAALCODES } from '../i18n'
+
+export const getStaticPaths = (() =>
+  PAGINAS.flatMap((pagina) => TAALCODES.map((taal) => ({ params: { pad: PADEN[pagina][taal] || undefined }, props: { pagina, taal } })))) satisfies GetStaticPaths
+
+const { pagina, taal } = Astro.props
+---
+{pagina === 'home' && <Home taal={taal} />}
+{pagina === 'atelier' && <Atelier taal={taal} />}
+{pagina === 'afspraak' && <Afspraak taal={taal} />}
+{pagina === 'behandelingen' && <Behandelingen taal={taal} />}
+{pagina === 'verzorging' && <Verzorging taal={taal} />}
+{pagina === 'privacy' && <Privacy taal={taal} />}
