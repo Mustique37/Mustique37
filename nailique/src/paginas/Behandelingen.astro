@@ -2,7 +2,7 @@
 import Basis from '../layouts/Basis.astro'
 import Oproep from '../components/Oproep.astro'
 import teennagels from '../assets/beelden/kaart-pedicure.webp'
-import rood from '../assets/beelden/los-rood.webp'
+import losseNagel from '../assets/beelden/los-nagel.webp'
 import { GROEPEN } from '../config/behandelingen'
 import { TALEN, url, type Taal } from '../i18n'
 import { REGELS, euro } from '../lib/keuze'
@@ -23,11 +23,11 @@ const TPO = 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/tpo-na
 
   <form class="pl" data-prijslijst={JSON.stringify(teksten)}>
     {(['handen', 'voeten'] as const).map((waar) => (
-      <section class="rijst" id={waar} style={`--vorige: var(--${waar === 'handen' ? 'grond' : 'inkt'})`} aria-labelledby={`pl-${waar}`}>
-        <div class={`rijst__vlak pl__vlak ${waar === 'handen' ? 'op-inkt' : 'op-diep'}`}>
+      <section class="rijst" id={waar} style={`--vorige: var(--${waar === 'handen' ? 'grond' : 'licht'})`} aria-labelledby={`pl-${waar}`}>
+        <div class={`rijst__vlak pl__vlak ${waar === 'handen' ? 'op-licht' : 'op-diep'}`}>
           <div class="pl__staal">
             <h2 class="groot" id={`pl-${waar}`}>{kaart[waar]}</h2>
-            <div class="podium"><canvas aria-hidden="true" data-proef={waar}></canvas><img class="podium__beeld" src={(waar === 'handen' ? rood : teennagels).src} alt="" loading="lazy" /></div>
+            <div class="podium"><canvas aria-hidden="true" data-proef={waar}></canvas><img class="podium__beeld" src={(waar === 'handen' ? losseNagel : teennagels).src} alt="" loading="lazy" /></div>
           </div>
           <div class="pl__groepen">
             {GROEPEN.filter((g) => g.waar === waar).map((g) => (
@@ -130,7 +130,7 @@ const TPO = 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/tpo-na
   .bon__som b { font-size: 2.3rem; line-height: 1; white-space: nowrap; font-variant-numeric: lining-nums; }
   .bon__wis { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; }
   .bon__wis:hover { background: color-mix(in srgb, var(--voor) 14%, transparent); }
-  .bon__knop { align-self: stretch; display: flex; align-items: center; padding: 0 2.6rem 0 1.8rem; background: var(--inkt); color: var(--grond); font-weight: 650; text-decoration: none; border-radius: 1rem 4rem 4rem 1rem / 50%; transition: padding .5s var(--veer); }
+  .bon__knop { align-self: stretch; display: flex; align-items: center; padding: 0 2.6rem 0 1.8rem; background: var(--knop); color: var(--op-knop); font-weight: 650; text-decoration: none; border-radius: 1rem 4rem 4rem 1rem / 50%; transition: padding .5s var(--veer); }
   @media (hover: hover) { .bon__knop:hover { padding-right: 3.4rem; } }
 
   @media (max-width: 62rem) {

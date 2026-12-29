@@ -1,13 +1,14 @@
 ---
-import { KLEUREN } from '../config/kleuren'
+import { KLEURKAART, STANDAARD } from '../config/kleuren'
 import { TALEN, url, type Taal } from '../i18n'
 interface Props { taal: Taal }
 const { taal } = Astro.props
 const t = TALEN[taal]
-const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: t.kleuren[k.id][1], afwerking: t.afwerkingen[k.finish] }))
+const data = KLEURKAART.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: t.kleuren[k.id][1], afwerking: t.afwerkingen[k.finish] }))
+const [naam, verhaal] = t.kleuren[STANDAARD.id]
 ---
 <section class="rijst" id="kleurkaart" style="--vorige: var(--diep)" aria-labelledby="kk-titel">
-  <div class="rijst__vlak op-inkt kk" data-kleurkaart={JSON.stringify(data)}>
+  <div class="rijst__vlak op-licht kk" data-kleurkaart={JSON.stringify(data)}>
     <div class="binnen kk__kop">
       <h2 id="kk-titel" class="groot gelakt">{t.kleurkaart.titel}</h2>
       <p class="lead">{t.kleurkaart.intro}</p>
@@ -16,8 +17,8 @@ const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: 
       <canvas aria-hidden="true"></canvas>
       <div class="kk__naaf">
         <div aria-live="polite" class="kk__tekst">
-          <h3 class="kop" data-naam>{data[0].naam}</h3>
-          <p data-verhaal>{data[0].verhaal}</p>
+          <h3 class="kop" data-naam>{naam}</h3>
+          <p data-verhaal>{verhaal}</p>
         </div>
         <a class="knop" data-naar-atelier href={url('atelier', taal)}>{t.kleurkaart.gebruik}</a>
       </div>
@@ -26,8 +27,8 @@ const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: 
       <button type="button" class="kk__pijl" data-stap="-1" aria-label={t.kleurkaart.vorige}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
       <fieldset class="kk__rij">
         <legend class="onzichtbaar">{t.kleurkaart.kies}</legend>
-        {KLEUREN.map((k, i) => (
-          <label style={`--lak:${k.hex}`} title={data[i].naam}><input type="radio" name="kleur" value={k.id} checked={i === 0} /><span class="onzichtbaar">{data[i].naam}</span></label>
+        {KLEURKAART.map((k, i) => (
+          <label style={`--lak:${k.hex}`} title={data[i].naam}><input type="radio" name="kleur" value={k.id} checked={k === STANDAARD} /><span class="onzichtbaar">{data[i].naam}</span></label>
         ))}
       </fieldset>
       <button type="button" class="kk__pijl" data-stap="1" aria-label={t.kleurkaart.volgende}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
@@ -51,7 +52,7 @@ const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: 
   .kk__pijl { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; transition: background-color .25s, transform .25s; }
   .kk__pijl:hover { background: color-mix(in srgb, var(--voor) 13%, transparent); }
   .kk__pijl:active { transform: scale(.9); }
-  .kk__rij { display: grid; grid-template-columns: repeat(16, 1.85rem); justify-content: center; }
+  .kk__rij { display: grid; grid-template-columns: repeat(18, 1.85rem); justify-content: center; }
   .kk__rij label { display: grid; place-items: end center; height: 2.9rem; cursor: pointer; }
   .kk__rij input { appearance: none; margin: 0; width: 1.05rem; height: 1.75rem; border-radius: 50% 50% 34% 34% / 62% 62% 22% 22%; background: linear-gradient(100deg, transparent 24%, rgb(255 255 255 / .55) 27% 37%, transparent 40%) var(--lak); box-shadow: 0 0 0 1px color-mix(in srgb, var(--voor) 22%, transparent); cursor: pointer; transform-origin: 50% 100%; transition: height .4s var(--veer), box-shadow .2s; }
   .kk__rij label:hover input { height: 2.1rem; }
@@ -69,8 +70,9 @@ const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: 
     .kk__tekst p { min-height: 4.5em; }
     .kk__strook { gap: .1rem; padding: 1.4rem .7rem 3.4rem; }
     .kk__pijl { width: 2.75rem; }
-    .kk__rij { grid-template-columns: repeat(8, minmax(0, 2.6rem)); flex: 1; row-gap: .5rem; }
+    .kk__rij { grid-template-columns: repeat(9, minmax(0, 2.6rem)); flex: 1; row-gap: .5rem; }
   }
+  @media (max-width: 22.4rem) { .kk__rij { grid-template-columns: repeat(6, minmax(0, 2.6rem)); } }
 </style>
 
 <script>

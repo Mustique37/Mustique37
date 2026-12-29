@@ -51,7 +51,7 @@ export const nl = {
 
   kleurkaart: {
     titel: 'De kleurkaart van Gent',
-    intro: 'Zestien lakken, genoemd naar plekken, smaken en koppigheid uit de stad. Draai aan het wiel, de hele site lakt mee.',
+    intro: 'Achttien lakken, genoemd naar plekken, smaken en koppigheid uit de stad. Draai aan het wiel, de site lakt mee.',
     vorige: 'Vorige kleur', volgende: 'Volgende kleur', kies: 'Kies een kleur', gebruik: 'Probeer in het atelier',
   },
   kleuren: {
@@ -71,6 +71,8 @@ export const nl = {
     kouter: ['Kouter', 'Zachtroze met bloemen, vers zoals op de zondagse bloemenmarkt.'],
     stropken: ['Stropken', 'Amberkleurig schildpad. Gentenaars heten stroppendragers: koppig en trots. Deze lak ook.'],
     drietorens: ['Drie torens', 'Sint-Niklaas, Belfort en Sint-Baafs, op elke nagel. Subtieler wordt trots niet.'],
+    stoverij: ['Stoverij', 'Diepbruin en glanzend, zoals de saus die al sinds vanmorgen staat te pruttelen. Frietjes niet inbegrepen.'],
+    overpoort: ['Overpoort', 'Zwart als een nacht in de studentenstraat van Gent. Deze lak blijft langer op dan jij.'],
   } as Record<string, [string, string]>,
   afwerkingen: { glans: 'Hoogglans', mat: 'Mat', chroom: 'Chroom', kattenoog: 'Kattenoog', glitter: 'Glitter', parelmoer: 'Parelmoer', jelly: 'Jelly' } as Record<string, string>,
   arts: {
@@ -272,7 +274,7 @@ export const nl = {
     titel: 'Privacy, kort en duidelijk',
     delen: [
       ['Deze site verzamelt niets', 'Er zijn geen cookies, geen bezoekersstatistieken en geen ingesloten inhoud van andere bedrijven. Lettertypes en beelden komen van de site zelf.'],
-      ['Wat je browser onthoudt', 'Kies je een kleur, zet je beweging uit of maak je een set, dan bewaart je eigen browser die keuze. Dat blijft op je toestel. Wis de sitegegevens in je browser en het is weg.'],
+      ['Wat je browser onthoudt', 'Kies je een taal of een kleur, zet je beweging uit of maak je een set, dan bewaart je eigen browser die keuze. Dat blijft op je toestel. Wis de sitegegevens in je browser en het is weg.'],
       ['Je bericht', 'Het bericht voor je afspraak wordt in je browser samengesteld. Het vertrekt pas als jij het in Instagram verstuurt. Vanaf dan gelden ook de voorwaarden van Instagram.'],
       ['Hosting', 'Zoals elke website draait deze site op een server. De hostingpartij houdt kort technische gegevens bij, zoals je IP-adres, om misbruik tegen te gaan.'],
       ['Je rechten', 'Je mag vragen welke gegevens de studio over je heeft, bijvoorbeeld uit jullie gesprek, en ze laten verbeteren of wissen. Kom je er samen niet uit, dan kan je terecht bij de Gegevensbeschermingsautoriteit, Drukpersstraat 35, 1000 Brussel.'],

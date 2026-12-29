@@ -1,4 +1,4 @@
-import { KLEUREN, NACHT, kleurVan } from '../config/kleuren'
+import { KLEUREN, NACHT, STUDIOKLEUREN, kleurVan } from '../config/kleuren'
 
 /** Kleur, lamp en beweging staan als data-attributen op <html>; de stylesheet doet de rest. */
 const wortel = document.documentElement
@@ -18,13 +18,13 @@ const bewaar = (sleutel: string, waarde: string | null) => {
 
 export const kleurId = () => kleurVan(wortel.dataset.kleur ?? '').id
 export const lampAan = () => wortel.dataset.lamp === 'aan'
-export const palet = () => (lampAan() ? NACHT : kleurVan(kleurId()).site)
+export const palet = () => (lampAan() ? NACHT : { ...STUDIOKLEUREN, ...kleurVan(kleurId()).site })
 export const rustig = () => minder.matches || wortel.dataset.beweging === 'uit'
 
 export function zetKleur(id: string) {
   if (!KLEUREN.some((k) => k.id === id) || id === kleurId()) return
   wortel.dataset.kleur = id
-  bewaar('nailique-kleur', id)
+  bewaar('nailique-lak', id)
   meld()
 }
 export function zetLamp(aan: boolean) {

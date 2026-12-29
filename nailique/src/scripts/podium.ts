@@ -7,9 +7,10 @@ export const glad = (t: number) => t * t * (3 - 2 * t)
 export const veer = (t: number) => 1 + 2.1 * (t - 1) ** 3 + 1.1 * (t - 1) ** 2
 export const naar = (dt: number, tempo: number) => 1 - Math.exp(-dt * tempo)
 
-interface Palet { grond: RGB; diep: RGB; inkt: RGB; accent: RGB }
-const alsRGB = (p: { grond: string; diep: string; inkt: string; accent: string }): Palet =>
-  ({ grond: hexToRGB(p.grond), diep: hexToRGB(p.diep), inkt: hexToRGB(p.inkt), accent: hexToRGB(p.accent) })
+const TINTEN = ['grond', 'licht', 'diep', 'inkt', 'accent'] as const
+type Palet = Record<(typeof TINTEN)[number], RGB>
+type Tinten = Record<(typeof TINTEN)[number], string>
+const alsRGB = (p: Tinten) => Object.fromEntries(TINTEN.map((t) => [t, hexToRGB(p[t])])) as Palet
 
 export interface PodiumOpties {
   /** Hoogste pixeldichtheid; de scène zakt zelf als het toestel het niet trekt. */
@@ -163,7 +164,7 @@ export abstract class Podium {
     r.tilt = rustig() ? [0, 0] : [k.x, k.y]
     r.lamp += ((lampAan() ? 1 : 0) - r.lamp) * naar(dt, 6)
     const f = naar(dt, 7)
-    for (const naam of ['grond', 'diep', 'inkt', 'accent'] as const)
+    for (const naam of TINTEN)
       for (let i = 0; i < 3; i++) this.kl[naam][i] += (this.paletDoel[naam][i] - this.kl[naam][i]) * f
     this.licht()
     this.teken(dt)
@@ -200,7 +201,7 @@ export abstract class Podium {
   }
 
   /** Voor voorgerenderde beelden: palet en lamp rechtstreeks zetten. */
-  zetPalet(p: { grond: string; diep: string; inkt: string; accent: string }, lamp = 0) {
+  zetPalet(p: Tinten, lamp = 0) {
     this.kl = alsRGB(p)
     this.paletDoel = alsRGB(p)
     this.r.lamp = lamp

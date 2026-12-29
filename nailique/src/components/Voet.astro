@@ -1,6 +1,6 @@
 ---
 import Woordmerk from './Woordmerk.astro'
-import { KLEUREN } from '../config/kleuren'
+import { KLEUREN, STANDAARD } from '../config/kleuren'
 import { INSTAGRAM, STUDIO } from '../config/studio'
 import { TAALCODES, TALEN, url, type Pagina, type Taal } from '../i18n'
 
@@ -25,7 +25,7 @@ const namen = Object.fromEntries(KLEUREN.map((k) => [k.id, t.kleuren[k.id][0]]))
       {TAALCODES.map((c) => <li><a href={url(pagina === 'nietGevonden' ? 'home' : pagina, c)} hreflang={TALEN[c].locale} lang={TALEN[c].locale} aria-current={c === taal ? 'true' : undefined}>{TALEN[c].naam}</a></li>)}
     </ul>
     <div class="voet__kleur">
-      <p>{t.voet.kleur} <b data-kleurnaam data-namen={JSON.stringify(namen)}>{t.kleuren.cuberdon[0]}</b>. <a href={`${url('home', taal)}#kleurkaart`}>{t.voet.veranderen}</a></p>
+      <p>{t.voet.kleur} <b data-kleurnaam data-namen={JSON.stringify(namen)}>{namen[STANDAARD.id]}</b>. <a href={`${url('home', taal)}#kleurkaart`}>{t.voet.veranderen}</a></p>
       <button class="voet__beweging" type="button" data-beweging-knop data-stop={t.nav.bewegingUit} data-start={t.nav.bewegingAan}>{t.nav.bewegingUit}</button>
     </div>
   </div>

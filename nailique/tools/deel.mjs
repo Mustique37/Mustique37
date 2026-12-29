@@ -21,8 +21,8 @@ const nagel = (vorm, x, hoog, breed, voet, kleur) =>
 const teken = (rond, schaal = 1) => {
   const m = (v) => +(v * schaal + 32 * (1 - schaal)).toFixed(2)
   const b = 14 * schaal
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rond}" fill="#6a0f33"/>`
-    + nagel('amandel', m(8), 29 * schaal, b, m(53), '#ff5a4e') + nagel('stiletto', m(25), 43 * schaal, b, m(53), '#fbd3dc') + nagel('amandel', m(42), 26 * schaal, b, m(53), '#ff5a4e') + '</svg>'
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rond}" fill="#e6d7c1"/>`
+    + nagel('amandel', m(8), 29 * schaal, b, m(53), '#74482f') + nagel('stiletto', m(25), 43 * schaal, b, m(53), '#14100d') + nagel('amandel', m(42), 26 * schaal, b, m(53), '#74482f') + '</svg>'
 }
 if (!enkel || enkel === 'icoon') {
   writeFileSync(`${uit}favicon.svg`, teken(14))
@@ -62,7 +62,7 @@ if (!enkel || enkel === 'og') {
     const stijl = document.createElement('style')
     stijl.textContent = `.nav, .hero__kop, .hero__hint, .uitgehard { display: none !important }
       /* alles een halve centimeter lager, zodat de hoogste toren onder de tekst blijft */
-      .hero__vast { background: linear-gradient(var(--grond) 80%, var(--diep) 84%) !important } .hero__vast > canvas { translate: 0 44px }
+      .hero__vast { background: linear-gradient(var(--grond) calc(100% - var(--water) + 43px), var(--diep) calc(100% - var(--water) + 44px)) !important } .hero__vast > canvas { translate: 0 44px }
       #og { position: absolute; left: 0; right: 0; top: 38px; display: grid; justify-items: center; gap: 14px; color: var(--inkt); --nagel-1: var(--accent); --nagel-3: var(--accent) }
       #og svg { width: 340px; height: auto } #og p { font: 430 34px/1 var(--kop) }`
     document.head.append(stijl)

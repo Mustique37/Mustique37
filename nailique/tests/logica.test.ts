@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GROEPEN } from '../src/config/behandelingen'
-import { KLEUREN, NACHT } from '../src/config/kleuren'
+import { KLEUREN, KLEURKAART, NACHT, STUDIOKLEUREN } from '../src/config/kleuren'
 import { PADEN, TAALCODES, TALEN, url, type Pagina } from '../src/i18n'
 import { ics } from '../src/lib/agenda'
 import { maakBericht } from '../src/lib/bericht'
-import { afstand, contrast } from '../src/lib/contrast'
+import { contrast } from '../src/lib/contrast'
 import { REGELS, opgekuist, status, totaal, wissel, type Keuze } from '../src/lib/keuze'
-import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
+import { BEGIN, TWEEDE, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
 import { rollen } from '../src/lib/tokens'
 
 const verrassingen = Array.from({ length: 400 }, () => verras(BEGIN))
@@ -74,6 +74,12 @@ test('elke regel heeft een prijs en een naam in elke taal', () => {
 test('een ontwerp overleeft de deelbare link', () => {
   for (const o of [BEGIN, ...verrassingen]) assert.deepEqual(decodeer(codeer(o)), o)
 })
+test('een link van voor de bruine en zwarte lak toont nog altijd hetzelfde ontwerp', () => {
+  assert.equal(beschrijf(decodeer('181f20gd0e0d0a1f20gf20g')!, TALEN.nl), 'Amandel, lang. Drie torens chroom, behalve middelvinger: Kouter met torens in Cuberdon, ringvinger: Kouter met bloemen in Azalea')
+  // de volgorde waarin kleuren al gedeeld zijn; nieuwe komen erachter
+  assert.deepEqual(KLEUREN.slice(0, 16).map((k) => k.id), ['cuberdon', 'azalea', 'dullegriet', 'patershol', 'mosterd', 'draak', 'waterzooi', 'leie', 'gravensteen', 'boekentoren', 'lamgods', 'werregaren', 'feesten', 'kouter', 'stropken', 'drietorens'])
+  assert.deepEqual(TWEEDE.map((k) => k.id), [...KLEUREN.slice(0, 16).map((k) => k.id), 'wit', 'zwart', 'goud', 'zilver', 'stoverij'])
+})
 test('een kapotte link geeft geen half ontwerp', () => {
   for (const code of ['', 'abc', 'zzzzzzz', `${codeer(BEGIN)}0`, '<script>', null, undefined]) assert.equal(decodeer(code), null)
 })
@@ -135,13 +141,20 @@ test('elke pagina heeft in elke taal een eigen adres', () => {
   for (const a of adressen) assert.match(a, /^\/(?:[a-z-]+\/)*$/)
 })
 
-test('tekst is leesbaar in elk van de zestien lakken en onder de lamp', () => {
-  for (const { id, site } of [...KLEUREN, { id: 'lamp', site: NACHT }]) {
-    const k = rollen(site)
-    const paren = [['inkt', 'grond'], ['zacht', 'grond'], ['op-diep', 'diep'], ['zacht-diep', 'diep'], ['zacht-inkt', 'inkt'], ['op-accent', 'accent'], ['op-accent-inkt', 'accent-inkt']] as const
+test('tekst en knoppen zijn leesbaar op beige, in elk van de lakken en onder de lamp', () => {
+  for (const [id, k] of [...KLEUREN.map((l) => [l.id, rollen(l.site)] as const), ['lamp', rollen(NACHT, NACHT)] as const]) {
+    const paren = [['inkt', 'grond'], ['zacht', 'grond'], ['inkt', 'licht'], ['zacht', 'licht'], ['op-diep', 'diep'], ['zacht-diep', 'diep'], ['op-accent', 'accent'], ['op-gloed', 'gloed']] as const
     for (const [voor, achter] of paren) assert.ok(contrast(k[voor], k[achter]) >= 4.5, `${id}: ${voor} op ${achter} is ${contrast(k[voor], k[achter]).toFixed(2)}`)
-    assert.ok(contrast(k.accent, k.grond) >= 3, `${id}: accent op grond`)
-    assert.ok(afstand(k['accent-inkt'], k.inkt) >= 0.13, `${id}: knop valt weg op een licht vlak`)
+    for (const [vlak, achter] of [['accent', 'grond'], ['accent', 'licht'], ['gloed', 'diep']] as const) assert.ok(contrast(k[vlak], k[achter]) >= 3, `${id}: ${vlak} op ${achter} is ${contrast(k[vlak], k[achter]).toFixed(2)}`)
+  }
+})
+test('elke lak staat precies één keer op de kleurkaart', () => {
+  assert.deepEqual(KLEURKAART.map((k) => k.id).sort(), KLEUREN.map((k) => k.id).sort())
+})
+test('een andere lak verandert nooit het beige of de zwarte letters', () => {
+  for (const { id, site } of KLEUREN) {
+    const { grond, licht, inkt, zacht } = rollen(site)
+    assert.deepEqual({ grond, licht, inkt, zacht }, STUDIOKLEUREN, id)
   }
 })
 

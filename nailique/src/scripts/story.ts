@@ -3,6 +3,7 @@ import type { Teksten } from '../i18n'
 import { beschrijf, type Ontwerp } from '../lib/ontwerp'
 import { omtrek } from '../lib/vorm'
 import type { Atelier } from './atelier'
+import { rollen } from '../lib/tokens'
 import { palet } from './thema'
 
 const B = 1080, H = 1920
@@ -10,7 +11,7 @@ const B = 1080, H = 1920
 /** Maakt van het ontwerp een beeld op storyformaat: de hand, de naam van de studio en wat er op de nagels zit. */
 export async function bewaarStory(scene: Atelier, o: Ontwerp, t: Teksten) {
   await document.fonts.load('430 80px "Grenze Gotisch Variable"')
-  const p = palet()
+  const p = rollen(palet(), palet())
   const c = document.createElement('canvas')
   c.width = B
   c.height = H
@@ -46,7 +47,7 @@ export async function bewaarStory(scene: Atelier, o: Ontwerp, t: Teksten) {
   v.addColorStop(0.6, p.diep)
   k.fillStyle = v
   k.fillRect(0, 1310, B, H - 1310)
-  k.fillStyle = p.inkt
+  k.fillStyle = p['op-diep']
   k.textAlign = 'center'
   k.font = '430 54px "Grenze Gotisch Variable"'
   const regels: string[] = []

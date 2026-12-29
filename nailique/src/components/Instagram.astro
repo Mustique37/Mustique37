@@ -6,7 +6,7 @@ interface Props { taal: Taal }
 const { taal } = Astro.props
 const t = TALEN[taal].instagram
 ---
-<section class="rijst" style="--vorige: var(--inkt)" aria-labelledby="ig-titel">
+<section class="rijst" style="--vorige: var(--licht)" aria-labelledby="ig-titel">
   <div class="rijst__vlak op-accent binnen ig">
     <h2 id="ig-titel" class="groot">{t.titel}</h2>
     <p class="lead">{t.tekst}</p>
@@ -15,7 +15,7 @@ const t = TALEN[taal].instagram
 </section>
 
 <style>
-  .ig { --nagel-1: var(--inkt); --nagel-2: var(--inkt); --nagel-3: var(--inkt); text-align: center; padding-bottom: clamp(3rem, 6vw, 6rem); overflow: clip; }
+  .ig { --nagel-1: var(--gloed); --nagel-2: var(--gloed); --nagel-3: var(--gloed); text-align: center; padding-bottom: clamp(3rem, 6vw, 6rem); overflow: clip; }
   .ig .lead { margin: 1.5rem auto 0; }
   .ig__naam { display: block; margin-top: clamp(4.5rem, 12vw, 12rem); padding-bottom: 1rem; }
   .ig :global(.ig__merk) { width: 100%; height: auto; }

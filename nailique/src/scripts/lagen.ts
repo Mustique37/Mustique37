@@ -57,7 +57,7 @@ export class Lagen extends Podium {
     const houding = (i: number, val = 0): NailPose => ({ x: cx, y: cy, w, rx, ry, rz, pivot: 0.5, arch: 0.55, lift: i * kier + val })
     // kortere lagen delen de nagelriem met de lange, niet het midden
     const kort = (p: NailPose, l: number): NailPose => ({ ...p, pivot: (0.5 * len) / l })
-    const helder: RGB = [0.98, 0.9, 0.93]
+    const helder: RGB = [0.98, 0.93, 0.88]
     const natuur: NailSpec = { shape: 'ovaal', len: 3.6, a: hexToLinear('#EDB9A9'), b: hexToLinear('#FBEFE8'), finish: 'glans', art: 'french', seed: 0.3 }
     const lang = { shape: 'amandel' as const, len, seed: 0.5 }
 
@@ -69,7 +69,7 @@ export class Lagen extends Podium {
     const l1 = land(1)
     if (l1 > 0.01 && samen < 0.55) r.draw({ ...natuur, art: 'effen', a: helder }, { ...kort(houding(1, (1 - l1) * 1.6), 3.6), ghost: 0.1, alpha: l1 * mix(1, 0.3, samen) })
     const l2 = land(2)
-    if (l2 > 0.01 && samen < 0.8) r.draw({ ...lang, a: hexToLinear('#F7CEC8'), b: helder, finish: 'glans', art: 'effen' }, { ...houding(2, (1 - l2) * 1.6), ghost: mix(0.5, 0.35, samen), alpha: l2 })
+    if (l2 > 0.01 && samen < 0.8) r.draw({ ...lang, a: hexToLinear('#F3D2C0'), b: helder, finish: 'glans', art: 'effen' }, { ...houding(2, (1 - l2) * 1.6), ghost: mix(0.5, 0.35, samen), alpha: l2 })
     const l3 = clamp((s - 2.42) / 0.78)
     if (l3 > 0.01) r.draw({ ...lang, a: this.kleur, b: this.kunst, finish: samen > 0.02 ? 'glans' : 'mat', art: 'effen' }, { ...houding(3), veeg: l3 >= 1 ? 1 : l3 * 0.999 })
     const l4 = clamp((s - 3.42) / 0.78)

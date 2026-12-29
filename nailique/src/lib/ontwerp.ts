@@ -1,4 +1,4 @@
-import { KLEUREN } from '../config/kleuren'
+import { KLEUREN, kleurVan } from '../config/kleuren'
 import type { RegelId } from '../config/behandelingen'
 import type { Teksten } from '../i18n'
 import { opgekuist, type Keuze } from './keuze'
@@ -6,7 +6,9 @@ import { ARTS, FINISHES, SHAPE_KEYS, hexToLinear, type Art, type NailSpec } from
 
 /** Kleuren die enkel voor nail art dienen. */
 export const EXTRA = [{ id: 'wit', hex: '#FFFFFF' }, { id: 'zwart', hex: '#17121A' }, { id: 'goud', hex: '#EFBF4A' }, { id: 'zilver', hex: '#D3D7E0' }] as const
-export const TWEEDE = [...KLEUREN.map((k) => ({ id: k.id, hex: k.hex })), ...EXTRA]
+/** Kleuren van de nail art. De volgorde zit in de deelbare code: eerst de zestien van het begin, dan de extra’s, dan wat er later bij komt. */
+export const TWEEDE: readonly { id: string; hex: string }[] = [...KLEUREN.slice(0, 16), ...EXTRA, kleurVan('stoverij')]
+export const WIT = TWEEDE.findIndex((k) => k.id === 'wit')
 export const HUID = ['#F7D6C3', '#EDC0A3', '#DBA27F', '#BB7F5A', '#8C583A', '#593623']
 export const LENGTES = 13
 
@@ -20,7 +22,7 @@ const lak = (kleur: string, art: Art = 'effen', tweede = 'wit', afwerking: (type
 
 export const BEGIN: Ontwerp = {
   vorm: 1, lengte: 8, huid: 1,
-  nagels: [lak('drietorens', 'effen', 'wit', 'chroom'), lak('kouter', 'torens', 'cuberdon'), lak('kouter', 'azalea', 'azalea'), lak('drietorens', 'effen', 'wit', 'chroom'), lak('drietorens', 'effen', 'wit', 'chroom')],
+  nagels: [lak('stoverij'), lak('waterzooi', 'torens', 'stoverij'), lak('waterzooi', 'bladgoud', 'goud'), lak('stoverij'), lak('stoverij')],
 }
 
 /* Deelbare code: vorm, lengte, huid en dan vier tekens per nagel (of één keer vier als ze gelijk zijn).
@@ -67,9 +69,9 @@ export function verras(vorig: Ontwerp): Ontwerp {
   const zacht = KLEUREN.map((k, i) => (k.nude || k.id === 'boekentoren' ? i : -1)).filter((i) => i >= 0 && i !== basis)
   const eigen = FINISHES.indexOf(KLEUREN[basis].finish)
   const glans = FINISHES.indexOf('glans')
-  const rust: Lak = { kleur: basis, afwerking: Math.random() < 0.6 ? eigen : glans, art: 0, tweede: TWEEDE.length - 4 }
+  const rust: Lak = { kleur: basis, afwerking: Math.random() < 0.6 ? eigen : glans, art: 0, tweede: WIT }
   const licht = !!KLEUREN[basis].nude
-  const accent: Lak = { kleur: kies(zacht), afwerking: glans, art: 1 + Math.floor(Math.random() * (ARTS.length - 1)), tweede: licht ? kies([0, 2, 7, 12, 18]) : basis }
+  const accent: Lak = { kleur: kies(zacht), afwerking: glans, art: 1 + Math.floor(Math.random() * (ARTS.length - 1)), tweede: licht ? kies([0, 2, 7, 12, 17, 18, 20]) : Math.max(0, TWEEDE.findIndex((t) => t.id === KLEUREN[basis].id)) }
   const plaatsen = kies([[2], [1, 2], [2, 4], [1, 3], [0, 2], [1]])
   return {
     vorm: Math.floor(Math.random() * SHAPE_KEYS.length), lengte: 4 + Math.floor(Math.random() * 8), huid: vorig.huid,
@@ -97,7 +99,7 @@ export function opDeLijst(o: Ontwerp): Keuze {
   return opgekuist(uit)
 }
 
-export const tweedeNaam = (i: number, t: Teksten) => (i < KLEUREN.length ? t.kleuren[KLEUREN[i].id][0] : t.atelier.extra[TWEEDE[i].id])
+export const tweedeNaam = (i: number, t: Teksten) => t.atelier.extra[TWEEDE[i].id] ?? t.kleuren[TWEEDE[i].id][0]
 /** Arts die een tweede kleur gebruiken; bij de andere heeft de keuze geen zin. */
 export const metTweede = (art: number) => ARTS[art] !== 'effen' && ARTS[art] !== 'druppels'
 

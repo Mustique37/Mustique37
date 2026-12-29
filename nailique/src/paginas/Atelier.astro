@@ -4,7 +4,7 @@ import ZonderJs from '../components/ZonderJs.astro'
 import stalenAfwerking from '../assets/beelden/stalen-afwerking.webp'
 import stalenArt from '../assets/beelden/stalen-art.webp'
 import stalenLak from '../assets/beelden/stalen-lak.webp'
-import { KLEUREN } from '../config/kleuren'
+import { KLEUREN, KLEURKAART } from '../config/kleuren'
 import { TALEN, url, vul, type Taal } from '../i18n'
 import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
 import { HUID, LENGTES, TWEEDE, tweedeNaam } from '../lib/ontwerp'
@@ -14,6 +14,10 @@ const { taal } = Astro.props
 const alles = TALEN[taal]
 const t = alles.atelier
 const tabs = ['kleur', 'art', 'vorm'] as const
+// de waarde van elke knop is de plaats in de deelbare code, los van de volgorde op het scherm
+const stalen = KLEURKAART.map((k) => ({ i: KLEUREN.indexOf(k), naam: alles.kleuren[k.id][0] }))
+const rang = ['wit', 'zwart', 'goud', 'zilver', ...KLEURKAART.map((k) => k.id)]
+const stippen = TWEEDE.map((k, i) => ({ ...k, i })).sort((a, b) => rang.indexOf(a.id) - rang.indexOf(b.id))
 const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, ballerina: 6, stiletto: 6.6 }
 ---
 <Basis taal={taal} pagina="atelier" kaal>
@@ -28,7 +32,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
       <div class="at__zonder"><ZonderJs taal={taal} /></div>
     </div>
 
-    <form class="at__paneel op-inkt" autocomplete="off">
+    <form class="at__paneel op-licht" autocomplete="off">
       <fieldset class="at__welke">
         <legend class="onzichtbaar">{t.welke}</legend>
         <label class="at__alle"><input type="radio" name="welke" value="-1" checked /><span>{t.alle}</span></label>
@@ -43,7 +47,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
         <fieldset data-deel="kleur" data-actief>
           <legend>{t.kleur} <b data-nu="kleur"></b></legend>
           <div class="stalen">
-            {KLEUREN.map((k, i) => <label class="staal" style={`--i:${i};--n:${KLEUREN.length};--vel:url(${stalenLak.src})`} title={alles.kleuren[k.id][0]}><input type="radio" name="kleur" value={i} /><span class="onzichtbaar">{alles.kleuren[k.id][0]}</span></label>)}
+            {stalen.map(({ i, naam }) => <label class="staal" style={`--i:${i};--n:${KLEUREN.length};--vel:url(${stalenLak.src})`} title={naam}><input type="radio" name="kleur" value={i} /><span class="onzichtbaar">{naam}</span></label>)}
           </div>
         </fieldset>
         <fieldset data-deel="kleur" data-actief>
@@ -61,7 +65,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
         <fieldset data-deel="art" class="at__tweede" data-tweede>
           <legend>{t.tweede} <b data-nu="tweede"></b></legend>
           <div class="stippen">
-            {TWEEDE.map((k, i) => <label style={`--lak:${k.hex}`} title={tweedeNaam(i, alles)}><input type="radio" name="tweede" value={i} /><span class="onzichtbaar">{tweedeNaam(i, alles)}</span></label>)}
+            {stippen.map(({ i, hex }) => <label style={`--lak:${hex}`} title={tweedeNaam(i, alles)}><input type="radio" name="tweede" value={i} /><span class="onzichtbaar">{tweedeNaam(i, alles)}</span></label>)}
           </div>
         </fieldset>
         <fieldset data-deel="vorm">
@@ -100,9 +104,9 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   .at { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(28rem, 1fr); height: 100svh; min-height: 43rem; }
   /* een lichtvlek op de wand houdt nagels en achtergrond uit elkaar, ook als ze dezelfde kleur hebben */
   /* de gloed blijft uit de buurt van de tekst linksboven, anders zakt het contrast bij een paar lakken */
-  .at__toneel { --lijn: 83.5%; --gloed: 36% 46% at 62% 45%; overflow: clip; background:
+  .at__toneel { --lijn: 83.5%; --vlek: 36% 46% at 62% 45%; --wit: color-mix(in oklab, var(--licht), #fff 30%); overflow: clip; background:
     linear-gradient(transparent var(--lijn), var(--diep) calc(var(--lijn) + 1px)),
-    radial-gradient(var(--gloed), color-mix(in oklab, var(--grond), var(--inkt) 30%), color-mix(in oklab, var(--grond), var(--inkt) 15%) 42%, color-mix(in oklab, var(--grond), var(--inkt) 4%) 78%, transparent 100%),
+    radial-gradient(var(--vlek), var(--wit), color-mix(in oklab, var(--grond), var(--wit) 55%) 42%, color-mix(in oklab, var(--grond), var(--wit) 14%) 78%, transparent 100%),
     var(--grond); }
   .at__kop { position: absolute; z-index: 1; left: var(--marge); top: 7rem; max-width: clamp(10.5rem, 17vw, 15rem); pointer-events: none; }
   .at__kop h1 { font-size: clamp(2.6rem, 4.4vw, 4.4rem); }
@@ -136,7 +140,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   .at__delen { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.8rem, 1.9svh, 1.4rem); align-content: start; min-height: 21.5rem; }
   .at__delen fieldset:not([data-actief]) { display: none; }
 
-  .stalen { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .35rem .15rem; }
+  .stalen { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: .35rem .15rem; }
   .staal { position: relative; display: block; aspect-ratio: .56; max-height: 5.4rem; cursor: pointer; }
   .staal input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; background: var(--vel) calc(var(--i) * 100% / (var(--n) - 1)) 50% / calc(var(--n) * 100%) auto no-repeat; transform-origin: 50% 90%; transition: scale .45s var(--veer); }
   .staal::after { content: ''; position: absolute; left: 50%; bottom: -.15rem; width: 1.1rem; height: 3px; border-radius: 3px; background: currentColor; translate: -50% 0; scale: 0 1; transition: scale .3s var(--uit); }
@@ -145,7 +149,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   @media (hover: hover) { .staal:hover input:not(:checked) { scale: 1.07; } }
   .staal input:focus-visible, .stippen input:focus-visible { outline: none; }
 
-  .stippen { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .stippen { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); }
   .stippen label { display: grid; place-items: center; min-height: 2.6rem; cursor: pointer; }
   .stippen input { appearance: none; margin: 0; width: 1.6rem; height: 1.6rem; border-radius: 50%; cursor: pointer; background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / .6) 0 12%, transparent 26%) var(--lak); box-shadow: 0 0 0 1px color-mix(in srgb, var(--voor) 30%, transparent); transition: box-shadow .2s, scale .35s var(--veer); }
   .stippen input:checked { box-shadow: 0 0 0 3px var(--achter), 0 0 0 5px var(--voor); }
@@ -203,10 +207,11 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   }
   @media (max-width: 62rem) {
     .at { display: block; height: auto; min-height: 0; }
-    .at__toneel { --gloed: 44% 46% at 63% 54%; position: sticky; top: 0; height: 52svh; min-height: 20rem; }
+    .at__toneel { --vlek: 44% 46% at 63% 54%; position: sticky; top: 0; height: 52svh; min-height: 20rem; }
     .at__kop { left: 1.1rem; top: 1rem; max-width: 6.8rem; }
     .at__kop h1 { font-size: 2.1rem; }
     .at__kop p { font-size: .9rem; line-height: 1.3; margin-top: .4rem; }
+    @media (max-width: 22.4rem) { .at__kop { left: .9rem; max-width: 5.4rem; } .at__kop h1 { font-size: 1.9rem; } .at__kop p { font-size: .84rem; } }
     .at__geen, .at__zonder { right: var(--marge); bottom: 2.9rem; font-size: .95rem; line-height: 1.35; }
     .at__plat { translate: -50% -62%; }
     .at__toneel[data-gl='nee'], :global(:root:not(.js)) .at__toneel { --lijn: 70%; }
@@ -219,9 +224,9 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     .at__delen { gap: .7rem; min-height: 0; }
     .at__paneel legend { margin-bottom: 0; }
     .stalen, .stippen:not(.stippen--huid) { overflow-x: auto; margin-inline: calc(var(--marge) * -1); scrollbar-width: none; }
-    .stalen { grid-template-columns: repeat(16, 2.9rem); padding: .95rem var(--marge) .5rem; scroll-snap-type: x proximity; }
+    .stalen { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 2.9rem; justify-content: start; padding: .95rem var(--marge) .5rem; scroll-snap-type: x proximity; }
     .staal { max-height: none; height: 5.2rem; aspect-ratio: auto; scroll-snap-align: center; }
-    .stippen:not(.stippen--huid) { grid-template-columns: repeat(20, 2.75rem); padding: .4rem var(--marge); }
+    .stippen:not(.stippen--huid) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 2.75rem; justify-content: start; padding: .4rem var(--marge); }
     .stippen input { width: 1.8rem; height: 1.8rem; }
     .stippen--huid input { width: 2.5rem; height: 2.5rem; }
     .at__slot { position: static; margin-bottom: 0; padding-bottom: 0; }
@@ -245,7 +250,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   import { TALEN, type Taal } from '../i18n'
   import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
   import { REGELS, bewaarKeuze, euro, inWoorden, isBijwerking, leesKeuze, totaal } from '../lib/keuze'
-  import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, type Lak, type Ontwerp } from '../lib/ontwerp'
+  import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, TWEEDE, WIT, type Lak, type Ontwerp } from '../lib/ontwerp'
   import { omtrek } from '../lib/vorm'
   import { bewaarStory } from '../scripts/story'
 
@@ -263,16 +268,16 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     const k = KLEUREN.findIndex((x) => x.id === h.get('lak'))
     if (k < 0) return null
     // vanaf de kleurkaart: het voorbeeldontwerp van die lak
-    const lak: Lak = { kleur: k, afwerking: FINISHES.indexOf(KLEUREN[k].finish), art: 0, tweede: KLEUREN.length }
+    const lak: Lak = { kleur: k, afwerking: FINISHES.indexOf(KLEUREN[k].finish), art: 0, tweede: WIT }
     const o = kopie(BEGIN)
     o.vorm = SHAPE_KEYS.indexOf(KLEUREN[k].vorm)
-    o.nagels = o.nagels.map((_, i) => ({ ...lak, art: i === 1 || i === 2 ? ARTS.indexOf(KLEUREN[k].ontwerp) : 0, tweede: i === 1 || i === 2 ? dichtst(KLEUREN[k].art) : KLEUREN.length }))
+    o.nagels = o.nagels.map((_, i) => ({ ...lak, art: i === 1 || i === 2 ? ARTS.indexOf(KLEUREN[k].ontwerp) : 0, tweede: i === 1 || i === 2 ? dichtst(KLEUREN[k].art) : WIT }))
     return o
   }
   const dichtst = (hex: string) => {
     const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
     const d = rgb(hex)
-    const af = [...KLEUREN.map((k) => k.hex), '#FFFFFF', '#17121A', '#EFBF4A', '#D3D7E0'].map((h) => rgb(h).reduce((s, v, i) => s + (v - d[i]) ** 2, 0))
+    const af = TWEEDE.map((k) => rgb(k.hex).reduce((s, v, i) => s + (v - d[i]) ** 2, 0))
     return af.indexOf(Math.min(...af))
   }
   const bewaard = () => { try { return decodeer(localStorage.getItem(SLEUTEL)) } catch { return null } }

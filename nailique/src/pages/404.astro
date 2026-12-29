@@ -1,6 +1,7 @@
 ---
+import Nav from '../components/Nav.astro'
 import Basis from '../layouts/Basis.astro'
-import nagel from '../assets/beelden/los-rood.webp'
+import nagel from '../assets/beelden/los-nagel.webp'
 import { TAALCODES, TALEN, url } from '../i18n'
 ---
 <Basis taal="nl" pagina="nietGevonden" kaal>
@@ -14,6 +15,25 @@ import { TAALCODES, TALEN, url } from '../i18n'
       </div>
     ))}
   </div>
+  {TAALCODES.filter((c) => c !== 'nl').map((c) => <template data-nav-taal={c} data-inhoud={TALEN[c].nav.inhoud}><Nav taal={c} pagina="nietGevonden" /></template>)}
+  <script is:inline>
+    // Eén 404-pagina voor de hele site: de taal volgt uit het adres, en anders uit de taal die je eerder koos.
+    (() => {
+      let bewaard
+      try { bewaard = localStorage.getItem('nailique-taal') } catch { /* privémodus */ }
+      const taal = location.pathname.match(/^\/(fr|en)(\/|$)/)?.[1] ?? bewaard
+      const nav = [...document.querySelectorAll('template[data-nav-taal]')].find((s) => s.dataset.navTaal === taal)
+      if (!nav) return
+      document.querySelectorAll('.talen--boven, .nav, .blad, .uitgehard').forEach((e) => e.remove())
+      const spring = document.querySelector('.spring')
+      spring.textContent = nav.dataset.inhoud
+      spring.after(nav.content)
+      document.querySelectorAll('[data-taalblok]').forEach((b) => {
+        b.hidden = b.dataset.taalblok !== taal
+        if (!b.hidden) { document.title = b.dataset.titel; document.documentElement.lang = b.lang }
+      })
+    })()
+  </script>
 </Basis>
 
 <style>
@@ -31,17 +51,8 @@ import { TAALCODES, TALEN, url } from '../i18n'
     @keyframes krak { from { transform: none; } }
   }
   @media (max-width: 62rem) {
-    .nf { grid-template-columns: minmax(0, 1fr); align-content: center; padding-block: 3rem 7rem; text-align: center; }
-    .nf__nagel { grid-area: 1 / 1; width: 9.5rem; }
-    .nf__tekst { grid-area: 2 / 1; justify-items: center; }
+    .nf { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 1.2rem; padding-block: 4.4rem 6.4rem; text-align: center; }
+    .nf__nagel { grid-area: 1 / 1; width: min(9.5rem, 16svh); }
+    .nf__tekst { grid-area: 2 / 1; justify-items: center; gap: 1.2rem; }
   }
 </style>
-
-<script>
-  // Eén 404-pagina voor de hele site: de taal volgt uit het adres.
-  const taal = location.pathname.match(/^\/(fr|en)(\/|$)/)?.[1]
-  if (taal) document.querySelectorAll<HTMLElement>('[data-taalblok]').forEach((b) => {
-    b.hidden = b.dataset.taalblok !== taal
-    if (!b.hidden) { document.title = b.dataset.titel!; document.documentElement.lang = b.lang }
-  })
-</script>

@@ -24,16 +24,16 @@ const T = (shape: Shape, a: string, b: string, finish: Finish, art: Art, seed: n
 
 /** De skyline: tien torens, de drie van Gent in het midden. */
 const START: [NailSpec, number, number][] = [
-  [T('ovaal', '#F6E1DD', '#EE5A93', 'glans', 'azalea', 0.21), 0.46, -1],
-  [T('ballerina', '#DDA01F', '#5A2A05', 'glans', 'druppels', 0.44), 0.63, -1],
-  [T('amandel', '#0F4F55', '#CFEFEA', 'kattenoog', 'effen', 0.52), 0.56, -1],
-  [T('vierkant', '#F0C4BF', '#7E123E', 'glans', 'trapgevel', 0.3), 0.7, -1],
-  [T('amandel', '#F6C9D3', '#E0316F', 'glans', 'aura', 0.4), 0.82, 0],
-  [T('stiletto', '#F4C7D0', '#FFFFFF', 'chroom', 'effen', 0.4), 1, 1],
-  [T('amandel', '#CF1B1F', '#FFD9D2', 'glans', 'effen', 0.7), 0.77, 2],
-  [T('ballerina', '#F4E6E2', '#C81E1E', 'glans', 'golven', 0.12), 0.6, -1],
-  [T('stiletto', '#8E0F1B', '#EFBF4A', 'glans', 'bladgoud', 0.61), 0.72, -1],
-  [T('ovaal', '#5C0D2C', '#F3BFCB', 'glans', 'torens', 0.3), 0.5, -1],
+  [T('ovaal', '#F6EADB', '#8A5632', 'glans', 'azalea', 0.21), 0.46, -1],
+  [T('ballerina', '#8C5A38', '#F0D9BF', 'glans', 'druppels', 0.44), 0.63, -1],
+  [T('amandel', '#4B2A1B', '#F0D9BF', 'kattenoog', 'effen', 0.52), 0.56, -1],
+  [T('vierkant', '#EBCFB6', '#17110E', 'glans', 'trapgevel', 0.3), 0.7, -1],
+  [T('amandel', '#EBCDB0', '#8C4A24', 'glans', 'aura', 0.4), 0.82, 0],
+  [T('stiletto', '#E6BE94', '#FFFFFF', 'chroom', 'effen', 0.4), 1, 1],
+  [T('amandel', '#5E3420', '#F0D9BF', 'glans', 'effen', 0.7), 0.77, 2],
+  [T('ballerina', '#F6EADB', '#17110E', 'glans', 'golven', 0.12), 0.6, -1],
+  [T('stiletto', '#17110E', '#E8B24A', 'glans', 'bladgoud', 0.61), 0.72, -1],
+  [T('ovaal', '#C9781E', '#3A1A08', 'glans', 'schildpad', 0.3), 0.5, -1],
 ]
 
 export interface HeroMaten {
@@ -102,7 +102,8 @@ export class Hero extends Podium {
 
   get water() {
     const { width: B, height: H } = this.r
-    return Math.round(B < 700 ? Math.max(H * 0.29, 200) : Math.max(H * 0.245, 150))
+    // op gsm moeten tekst en knoppen boven de menubalk in de vijver passen
+    return Math.round(B < 700 ? Math.max(H * 0.29, 236) : Math.max(H * 0.245, 150))
   }
 
   protected async laden() { this.letters = [] }
@@ -164,7 +165,8 @@ export class Hero extends Podium {
     if (zelf) this.aangeraakt = true
     t.duwV = -3.2
     t.flits = 1
-    t.nagel.zet({ ...willekeurigeLak(), shape: t.nagel.spec.shape, len: 5 }, rustig())
+    // uit zichzelf blijft de skyline in beige, bruin en zwart; wie tikt, krijgt de hele kleurkaart
+    t.nagel.zet({ ...willekeurigeLak(!zelf), shape: t.nagel.spec.shape, len: 5 }, rustig())
     const v = this.vlakken[i]
     if (v) this.druppel(v.x, this.water - 6, zelf ? 1 : 0.6)
     this.invoer()
@@ -250,8 +252,9 @@ export class Hero extends Podium {
     scene(true)
     r.begin('screen')
     const { grond: g, diep: d } = this.kl
-    const boven = [0, 1, 2].map((c) => mix(g[c], d[c], 0.14)) as RGB
-    r.drawPool({ water: wy, deep: d, top: boven, glint: this.kl.inkt, drops: this.druppels, calm: stil ? 0.8 : 1 })
+    // bovenaan weerkaatst de lak wat beige, maar ze blijft donker genoeg voor lichte tekst
+    const boven = [0, 1, 2].map((c) => mix(d[c], g[c], 0.2)) as RGB
+    r.drawPool({ water: wy, deep: d, top: boven, glint: this.kl.licht, drops: this.druppels, calm: stil ? 0.8 : 1 })
     scene(false)
   }
 }

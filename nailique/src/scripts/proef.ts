@@ -5,7 +5,7 @@ import { Nagel } from './nagel'
 import { Podium, clamp, mix, naar } from './podium'
 import { kleurId, opPalet, rustig } from './thema'
 
-const NATUUR = hexToLinear('#EDB9A9'), NUDE = hexToLinear('#E8BBA8'), ROZE = hexToLinear('#F0C0BB'), WIT = hexToLinear('#FFFFFF')
+const NATUUR = hexToLinear('#EDB9A9'), NUDE = hexToLinear('#E8BBA8'), ROZE = hexToLinear('#F0C6B8'), WIT = hexToLinear('#FFFFFF')
 
 /** Wat je op de prijslijst aantikt, als lak op een nagel. */
 export function lakVan(keuze: Keuze, waar: 'handen' | 'voeten'): NailSpec {
@@ -20,12 +20,12 @@ export function lakVan(keuze: Keuze, waar: 'handen' | 'voeten'): NailSpec {
   if (basis.endsWith('-color')) { s.a = lak; s.b = hexToLinear(kleur.art) }
   else if (basis.endsWith('-french')) { s.a = ROZE; s.b = WIT; s.art = 'french'; if (!teen) s.shape = lang ? 'ballerina' : 'squoval' }
   else { s.a = NUDE; s.b = WIT }
-  if (basis === 'voet-chrome') { s.a = hexToLinear('#DADCE5'); s.finish = 'chroom' }
+  if (basis === 'voet-chrome') { s.a = hexToLinear('#E6BE94'); s.finish = 'chroom' }
   if (keuze.includes('x-french')) { s.art = 'microfrench'; s.b = basis.endsWith('-color') ? WIT : lak }
   if (keuze.includes('x-babyboom')) { s.a = ROZE; s.b = WIT; s.art = 'ombre' }
-  if (keuze.includes('x-chrome')) { s.finish = 'chroom'; if (!basis.endsWith('-color')) s.a = hexToLinear('#F3C4CE') }
+  if (keuze.includes('x-chrome')) { s.finish = 'chroom'; if (!basis.endsWith('-color')) s.a = hexToLinear('#E6BE94') }
   if (keuze.includes('x-simpel')) { s.art = 'stippen'; s.b = basis.endsWith('-color') ? hexToLinear(kleur.art) : lak }
-  if (keuze.includes('x-uitgebreid')) { s.art = 'azalea'; s.b = basis.endsWith('-color') ? hexToLinear(kleur.art) : hexToLinear('#EE3F83'); s.seed = 0.21 }
+  if (keuze.includes('x-uitgebreid')) { s.art = 'azalea'; s.b = basis.endsWith('-color') ? hexToLinear(kleur.art) : lak; s.seed = 0.21 }
   return s
 }
 

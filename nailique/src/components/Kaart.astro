@@ -9,7 +9,7 @@ const beelden = import.meta.glob<{ default: ImageMetadata }>('../assets/beelden/
 const rijen = HOOFDRIJEN.map(({ id, van }) => ({ id, ...vanafPrijs(van), plus: id === 'extras', beeld: beelden[`../assets/beelden/kaart-${id}.webp`].default }))
 ---
 <section class="rijst" style="--vorige: var(--diep)" aria-labelledby="kt-titel">
-  <div class="rijst__vlak op-inkt binnen">
+  <div class="rijst__vlak op-licht binnen">
     <h2 id="kt-titel" class="groot gelakt kt__titel">{t.titel}</h2>
     <ul class="kt">
       {rijen.map((r) => (

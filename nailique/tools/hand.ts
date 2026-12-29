@@ -2,7 +2,7 @@
 const q = new URLSearchParams(location.search)
 const W = innerWidth, H = innerHeight
 const c = document.createElement('canvas'); c.width = W * devicePixelRatio; c.height = H * devicePixelRatio
-c.style.cssText = `width:${W}px;height:${H}px;display:block`; document.body.style.cssText = `margin:0;background:${q.get('raw') ? 'transparent' : '#6A0F33'}`; document.body.append(c)
+c.style.cssText = `width:${W}px;height:${H}px;display:block`; document.body.style.cssText = `margin:0;background:${q.get('raw') ? 'transparent' : '#E6D7C1'}`; document.body.append(c)
 const gl = c.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: true })!
 const fs = `#version 300 es
 precision highp float; out vec4 o; uniform vec2 uR; uniform float uRaw;

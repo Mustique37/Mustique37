@@ -48,7 +48,7 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
     <div class="bo__vlak op-accent binnen">
       <div class="bo__links">
         <h2 class="midden" id="bo-titel">{t.bericht}</h2>
-        <p class="ballon op-inkt" data-bericht></p>
+        <p class="ballon op-licht" data-bericht></p>
         <p class="bo__set"><a href={url('atelier', taal)} data-set-link>{t.maakSet}</a><button type="button" data-set-weg hidden>{t.zonder}</button></p>
       </div>
       <div class="bo__rechts">
@@ -68,10 +68,10 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
 
 <style>
   .af { position: relative; display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); grid-template-rows: auto 1fr; padding-left: var(--marge); }
-  .af__hand { grid-area: 1 / 2 / 3 / 3; position: sticky !important; top: 0; height: 100svh; margin-left: -4rem; background: radial-gradient(52% 44% at 52% 52%, color-mix(in oklab, var(--grond), var(--inkt) 26%), transparent); }
+  .af__hand { grid-area: 1 / 2 / 3 / 3; position: sticky !important; top: 0; height: 100svh; margin-left: -4rem; background: radial-gradient(52% 44% at 52% 52%, color-mix(in oklab, var(--licht), #fff 30%), transparent); }
   .af__kop { padding-top: 9.5rem; }
   .af__kop .lead { margin-top: 1.1rem; }
-  .af__vel { grid-column: 1; min-width: 0; padding-block: clamp(1.8rem, 3.4vw, 3.4rem) calc(var(--ruimte) + min(9vw, 8rem)); display: grid; gap: clamp(2rem, 3.4vw, 3.2rem); align-content: start; }
+  .af__vel { grid-column: 1; min-width: 0; padding-block: clamp(1.8rem, 3.4vw, 3.4rem) calc(var(--ruimte) + min(9vw, 8rem)); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 3.4vw, 3.2rem); align-content: start; }
 
   .zin { font-size: clamp(1.72rem, 3.05vw, 3.1rem); line-height: 1.62; letter-spacing: -.01em; text-wrap: wrap; }
   .zin :is(input, select) { appearance: none; font: inherit; line-height: 1.15; max-width: 100%; margin: 0 .08em; padding: .06em .16em .1em; border: 0; border-bottom: .07em solid var(--accent); border-radius: 0; background: color-mix(in srgb, var(--voor) 8%, transparent); color: inherit; vertical-align: baseline; cursor: pointer; transition: background-color .25s; }
@@ -82,7 +82,7 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
   .zin input[type='date']::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .zin :is(input, select):hover { background-color: color-mix(in srgb, var(--voor) 18%, transparent); }
   .zin :is(input, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .zin option, .zin optgroup { font: 400 1rem/1.5 var(--tekst); color: #1d0c14; background: #fff; }
+  .zin option, .zin optgroup { font: 400 1rem/1.5 var(--tekst); color: #14100d; background: #fff; }
   .zin optgroup { font-weight: 700; }
   .zin input[aria-invalid] { background-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 
@@ -124,13 +124,13 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
 
   @media (max-width: 62rem) {
     .af { display: block; padding: 0; }
-    .af__kop { padding: 2rem var(--marge) 0; text-align: center; }
+    .af__kop { padding: calc(3.2rem + env(safe-area-inset-top)) var(--marge) 0; text-align: center; }
     .af__kop .lead { margin-inline: auto; margin-top: .7rem; }
     .af__hand { position: relative !important; height: 17.5rem; margin: 0; background: none; }
     .af { display: flex; flex-direction: column; }
     .af__kop { order: -1; }
     .af:has(.af__hand[data-gl='nee']) .af__kop, :global(:root:not(.js)) .af__kop { padding-bottom: 3.2rem; }
-    .af__vel { --achter: var(--inkt); --voor: var(--grond); --gedempt: var(--zacht-inkt); --accent: var(--accent-inkt); --op-accent: var(--op-accent-inkt); position: relative; z-index: 1; background: var(--achter); color: var(--voor); margin-top: -1.6rem; padding: 3rem var(--marge) 7rem; border-radius: 50% 50% 0 0 / 2.4rem 2.4rem 0 0; }
+    .af__vel { --achter: var(--licht); position: relative; z-index: 1; background: var(--achter); color: var(--voor); margin-top: -1.6rem; padding: 3rem var(--marge) 7rem; border-radius: 50% 50% 0 0 / 2.4rem 2.4rem 0 0; }
     .bo { margin-top: -3.4rem; }
     .bo__vlak { grid-template-columns: minmax(0, 1fr); border-radius: 50% 50% 0 0 / 3.4rem 3.4rem 0 0; padding-top: 4.2rem; }
     .bo__rechts { padding-top: 0; }

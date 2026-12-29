@@ -52,7 +52,7 @@ export const fr: Teksten = {
 
   kleurkaart: {
     titel: 'Le nuancier de Gand',
-    intro: 'Seize vernis qui portent le nom d’un lieu, d’un goût ou d’un entêtement gantois. Tournez la roue, tout le site change de vernis.',
+    intro: 'Dix-huit vernis qui portent le nom d’un lieu, d’un goût ou d’un entêtement gantois. Tournez la roue, le site change de vernis.',
     vorige: 'Couleur précédente', volgende: 'Couleur suivante', kies: 'Choisir une couleur', gebruik: 'Essayer dans l’atelier',
   },
   kleuren: {
@@ -72,6 +72,8 @@ export const fr: Teksten = {
     kouter: ['Kouter', 'Rose tendre et fleurs, frais comme au marché du dimanche.'],
     stropken: ['Stropke', 'Écaille de tortue ambrée. Les Gantois portent la corde au cou avec fierté : têtus et fiers de l’être. Ce vernis aussi.'],
     drietorens: ['Trois tours', 'Saint-Nicolas, le beffroi et Saint-Bavon, sur chaque ongle. La fierté ne sera jamais plus discrète.'],
+    stoverij: ['Carbonade', 'Brun profond et brillant, comme la sauce qui mijote depuis ce matin. Frites non comprises.'],
+    overpoort: ['Overpoort', 'Noir comme une nuit dans la rue des étudiants. Et ce vernis tient plus longtemps que vous.'],
   },
   afwerkingen: { glans: 'Brillant', mat: 'Mat', chroom: 'Chrome', kattenoog: 'Œil-de-chat', glitter: 'Paillettes', parelmoer: 'Nacre', jelly: 'Jelly' },
   arts: {
@@ -270,7 +272,7 @@ export const fr: Teksten = {
     titel: 'Vie privée, en bref',
     delen: [
       ['Ce site ne collecte rien', 'Pas de cookies, pas de statistiques de visite, pas de contenu intégré venant d’autres entreprises. Les polices et les images viennent du site lui-même.'],
-      ['Ce que retient votre navigateur', 'Si vous choisissez une couleur, arrêtez les animations ou créez un set, votre propre navigateur garde ce choix. Tout reste sur votre appareil. Effacez les données du site et c’est parti.'],
+      ['Ce que retient votre navigateur', 'Si vous choisissez une langue ou une couleur, arrêtez les animations ou créez un set, votre propre navigateur garde ce choix. Tout reste sur votre appareil. Effacez les données du site et c’est parti.'],
       ['Votre message', 'Le message de rendez-vous est composé dans votre navigateur. Il ne part que lorsque vous l’envoyez dans Instagram. À partir de là, les conditions d’Instagram s’appliquent aussi.'],
       ['Hébergement', 'Comme tout site, celui-ci tourne sur un serveur. L’hébergeur conserve brièvement des données techniques, comme votre adresse IP, pour prévenir les abus.'],
       ['Vos droits', 'Vous pouvez demander quelles données le studio possède sur vous, par exemple dans votre conversation, et les faire corriger ou effacer. Sans accord entre vous, l’Autorité de protection des données peut vous aider : rue de la Presse 35, 1000 Bruxelles.'],

@@ -182,12 +182,17 @@ vec3 metalEnv(vec3 r, float ro){
   float el = asin(clamp(r.y * 1.9, -1., 1.));
   vec3 hemel = mix(uSky * 1.6 + .30, vec3(1.35, 1.32, 1.34), smoothstep(-.05, .9, el));
   vec3 grond = mix(uSky * .9 + .10, uFloor * .6 + .012, smoothstep(-.02, -.55, el));
+  // onder de lamp spiegelt chroom een paarse hemel met een roze gloed op de horizon
+  if (uLamp > .001){
+    hemel = mix(hemel, mix(vec3(.30, .13, 1.2), vec3(.95, .72, 1.5), smoothstep(.05, 1., el)), uLamp);
+    grond = mix(grond, mix(vec3(1.25, .20, .62), vec3(.05, .02, .16), smoothstep(-.02, -.6, el)), uLamp);
+  }
   vec3 c = mix(grond, hemel, smoothstep(-.03 - b, .03 + b, el + .10 * sin(az * 1.6)));
   float vlag = bx(az + .16, .22, .16 + b) * .82 + bx(az - .86, .20, .10 + b) * .74;
   c *= 1. - clamp(vlag, 0., .92);
   c += vec3(1.) * .55 * bx(az - .38, .17, .15 + b);
   vec3 l = uLamp > .001 ? mix(daylight(r, ro), lampLight(r, ro) * 1.6 + vec3(.02, .01, .09), uLamp) : daylight(r, ro);
-  return mix(c, c * vec3(.10, .05, .42), uLamp) + l * .42;
+  return c * (1. - .3 * uLamp) + l * .42;
 }
 
 vec3 spectral(float t){ return .5 + .5 * cos(6.28318 * (t + vec3(0., .33, .67))); }
@@ -484,7 +489,7 @@ void main(){
   if (uLamp > .001){
     vec3 sat = pow(max(m.alb, vec3(0.)), vec3(.8));
     vec3 fl = sat * vec3(1.25, .95, 1.15) * (1. - m.metal) * .82;
-    vec3 dark = col * vec3(.10, .05, .34);
+    vec3 dark = col * mix(vec3(.10, .05, .34), vec3(.92), m.metal);
     col = mix(col, dark + fl * (.42 + .5 * dif), uLamp);
   }
 

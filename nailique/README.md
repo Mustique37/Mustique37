@@ -6,7 +6,9 @@ Website voor [@nailiquegent](https://www.instagram.com/nailiquegent/), in het Ne
 
 ## Het idee
 
-Gent heeft drie torens. Jij hebt er tien. De letters *i*, *l* en *i* in na**ili**que zijn drie nagels, en samen de skyline van de stad. Kies je een lak, dan lakt de hele site mee.
+Gent heeft drie torens. Jij hebt er tien. De letters *i*, *l* en *i* in na**ili**que zijn drie nagels, en samen de skyline van de stad.
+
+Het palet is beige, zwart en bruin: beige is altijd de achtergrond, zwart zijn altijd de letters, en bruin is de lak. Kies je een andere lak, dan verandert alleen dat bruin mee.
 
 - **Atelier**: ontwerp je set in 3D, nagel per nagel, met een richtprijs volgens de prijslijst. Delen kan via een link of als beeld voor een story.
 - **Behandelingen**: de prijslijst waarop je aantikt wat je wil. Het totaal telt mee.
@@ -34,7 +36,8 @@ npm test         # prijzen, ontwerpcodes, talen en contrast
 | Een prijs of een behandeling | `src/config/behandelingen.ts`. Prijslijst, totaal, atelier, bericht en zoekgegevens volgen vanzelf |
 | Adres, uren, telefoon, ondernemingsnummer, betaalwijzen | `src/config/studio.ts` |
 | Teksten | `src/i18n/nl.ts`, `fr.ts` en `en.ts`. Een vergeten vertaling geeft een fout bij `npm run check` |
-| De zestien lakken en hun sitekleuren | `src/config/kleuren.ts`. Nieuwe kleuren achteraan toevoegen, dan blijven gedeelde links kloppen |
+| Het vaste beige en zwart van de site | `STUDIOKLEUREN` in `src/config/kleuren.ts` |
+| De achttien lakken en hun sitekleuren | `KLEUREN` in `src/config/kleuren.ts`. Nieuwe kleuren achteraan toevoegen, dan blijven gedeelde links kloppen. De volgorde op de kleurkaart staat apart in `KLEURKAART` |
 | Volgorde van de voorpagina | `src/paginas/Home.astro` |
 
 ## Nog te bevestigen door de studio
@@ -80,6 +83,7 @@ tools          beelden, hand, icoontjes en deelbeelden
 
 - **Zwakke of oude toestellen**: een tafereel start pas als het in beeld komt, tekent scherper of grover naar wat het toestel aankan en stopt buiten beeld. Zonder WebGL of zonder JavaScript staat er een vlakke versie.
 - **Beweging**: wie in het toestel minder beweging vraagt, krijgt stilstaande beelden. In de voettekst kan het ook met een knop.
+- **Taal**: op gsm en tablet staan NL, FR en EN rechtsboven op elke pagina, en groot bovenaan in het menu. De keuze wordt op het toestel onthouden: daarna opent het hoofdadres meteen in die taal. Een gedeelde link opent altijd in de taal van de link.
 - **Kleurcontrast**: wordt tijdens het bouwen berekend voor elke lak, en getest met `npm test`.
 
 Lettertypes: [Grenze Gotisch](https://fonts.google.com/specimen/Grenze+Gotisch) en [Familjen Grotesk](https://fonts.google.com/specimen/Familjen+Grotesk), beide onder de SIL Open Font License en mee gehost.

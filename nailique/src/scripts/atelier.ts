@@ -165,9 +165,9 @@ export class Atelier extends Podium {
     }
     r.begin('screen')
     if (water > 2) {
-      const { diep, grond, inkt } = this.kl
+      const { diep, grond, licht } = this.kl
       if (!stil && this.opening < 2 && this.druppels[3] === 0) this.druppels.set([r.width / 2, water - 8, r.time + 0.15, 0.9, r.width / 2 + 40, water - 14, r.time + 0.9, 0.5])
-      r.drawPool({ water, deep: diep, top: mix3(diep, grond, 0.38), glint: inkt, drops: this.druppels, calm: stil ? 0.55 : 1 })
+      r.drawPool({ water, deep: diep, top: mix3(diep, grond, 0.38), glint: licht, drops: this.druppels, calm: stil ? 0.55 : 1 })
     }
     scene()
   }

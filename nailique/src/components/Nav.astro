@@ -6,9 +6,14 @@ interface Props { taal: Taal; pagina: Pagina | 'nietGevonden' }
 const { taal, pagina } = Astro.props
 const t = TALEN[taal]
 const punten = ['atelier', 'behandelingen', 'verzorging'] as const
-const taalDoel = (c: Taal) => url(pagina === 'nietGevonden' ? 'home' : pagina, c)
+const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALEN[c].locale, doel: url(pagina === 'nietGevonden' ? 'home' : pagina, c), nu: c === taal }))
 ---
-<header class="nav op-inkt" data-nav={pagina}>
+<nav class="talen--boven" aria-label={t.nav.taal}>
+  <ul class="talen">
+    {talen.map((l) => <li><a href={l.doel} hreflang={l.locale} lang={l.locale} aria-current={l.nu ? 'true' : undefined}>{l.code.toUpperCase()}<span class="onzichtbaar"> {l.naam}</span></a></li>)}
+  </ul>
+</nav>
+<header class="nav op-licht" data-nav={pagina}>
   <a class="nav__merk" href={url('home', taal)} aria-label={`Nailique, ${t.nav.home}`}><Woordmerk class="nav__logo" /></a>
   <nav class="nav__lijst" aria-label={t.nav.hoofd}>
     <ul>
@@ -20,25 +25,23 @@ const taalDoel = (c: Taal) => url(pagina === 'nietGevonden' ? 'home' : pagina, c
     <span class="lamp__tijd" aria-hidden="true" data-lamp-tijd></span>
     <span class="onzichtbaar" data-lamp-tekst>{t.nav.lampAan}</span>
   </button>
-  <ul class="nav__talen" aria-label={t.nav.taal}>
-    {TAALCODES.map((c) => <li><a href={taalDoel(c)} hreflang={TALEN[c].locale} lang={TALEN[c].locale} aria-current={c === taal ? 'true' : undefined}>{c.toUpperCase()}<span class="onzichtbaar"> {TALEN[c].naam}</span></a></li>)}
+  <ul class="talen talen--balk" aria-label={t.nav.taal}>
+    {talen.map((l) => <li><a href={l.doel} hreflang={l.locale} lang={l.locale} aria-current={l.nu ? 'true' : undefined}>{l.code.toUpperCase()}<span class="onzichtbaar"> {l.naam}</span></a></li>)}
   </ul>
   <button class="nav__menu" type="button" data-menu-open aria-haspopup="dialog">{t.nav.menu}</button>
   <a class="nav__tip" href={url('afspraak', taal)} aria-current={pagina === 'afspraak' ? 'page' : undefined}><span>{t.nav.afspraak}</span></a>
 </header>
 
-<dialog class="blad op-inkt" data-menu aria-label={t.nav.hoofd}>
+<dialog class="blad op-licht" data-menu aria-label={t.nav.hoofd}>
+  <ul class="talen talen--blad" aria-label={t.nav.taal}>
+    {talen.map((l) => <li><a href={l.doel} hreflang={l.locale} lang={l.locale} aria-current={l.nu ? 'true' : undefined}>{l.naam}</a></li>)}
+  </ul>
   <nav aria-label={t.nav.hoofd}>
     <ul class="blad__lijst">
-      {(['home', ...punten, 'afspraak'] as const).map((p) => <li><a class="kop" href={url(p, taal)} aria-current={p === pagina ? 'page' : undefined}>{t.nav[p]}</a></li>)}
+      {(['home', ...punten, 'afspraak'] as const).map((p) => <li><a class="kop" href={url(p, taal)} aria-current={p === pagina ? 'page' : undefined} autofocus={p === 'home'}>{t.nav[p]}</a></li>)}
     </ul>
   </nav>
-  <div class="blad__onder">
-    <ul class="blad__talen" aria-label={t.nav.taal}>
-      {TAALCODES.map((c) => <li><a href={taalDoel(c)} hreflang={TALEN[c].locale} lang={TALEN[c].locale} aria-current={c === taal ? 'true' : undefined}>{TALEN[c].naam}</a></li>)}
-    </ul>
-    <button class="knop" type="button" data-menu-dicht>{t.nav.sluit}</button>
-  </div>
+  <button class="knop blad__dicht" type="button" data-menu-dicht>{t.nav.sluit}</button>
 </dialog>
 <p class="uitgehard" role="status" data-lamp-klaar data-tekst={t.nav.lampKlaar}></p>
 
@@ -47,62 +50,74 @@ const taalDoel = (c: Taal) => url(pagina === 'nietGevonden' ? 'home' : pagina, c
     position: fixed; z-index: 60; top: 1.1rem; left: var(--marge); right: var(--marge); height: 3.9rem;
     display: flex; align-items: center; gap: clamp(1rem, 2.2vw, 2.4rem);
     border-radius: 1.15rem 4rem 4rem 1.15rem / 50%;
-    box-shadow: 0 1.2rem 3rem -1.4rem color-mix(in srgb, var(--diep) 75%, transparent), 0 0 0 1px color-mix(in srgb, var(--grond) 14%, transparent);
+    box-shadow: 0 1.2rem 3rem -1.4rem color-mix(in srgb, var(--inkt) 60%, transparent), 0 0 0 1px color-mix(in srgb, var(--inkt) 12%, transparent);
     padding-left: 1.5rem;
   }
-  .nav__merk { display: block; color: var(--grond); --nagel-1: var(--accent); --nagel-2: var(--grond); --nagel-3: var(--accent); transition: opacity .4s, translate .5s var(--uit); }
+  .nav__merk { display: block; --nagel-1: var(--accent); --nagel-3: var(--accent); transition: opacity .4s, translate .5s var(--uit); }
   .nav :global(.nav__logo) { height: 2.15rem; width: auto; margin-bottom: .1rem; }
   .nav__lijst { margin-left: auto; }
-  .nav__lijst ul, .nav__talen { display: flex; gap: clamp(.9rem, 1.9vw, 2rem); }
+  .nav__lijst ul { display: flex; gap: clamp(.9rem, 1.9vw, 2rem); }
   .nav__lijst a { display: block; padding: .8rem 0; text-decoration: none; font-weight: 550; background: linear-gradient(currentColor, currentColor) 0 calc(100% - .65rem) / 0 2px no-repeat; transition: background-size .45s var(--uit); }
   .nav__lijst a:hover, .nav__lijst a[aria-current] { background-size: 100% 2px; }
-  .nav__talen { gap: .15rem; font-size: .92em; }
-  .nav__talen a { display: grid; place-items: center; min-width: 2rem; min-height: 2.75rem; text-decoration: none; font-weight: 550; color: var(--gedempt); }
-  .nav__talen a[aria-current], .nav__talen a:hover { color: var(--voor); text-decoration: underline; }
+
+  .talen { display: flex; }
+  .talen a { display: grid; place-items: center; text-decoration: none; font-weight: 550; color: var(--gedempt); }
+  .talen a[aria-current], .talen a:hover { color: var(--voor); text-decoration: underline; }
+  .talen--balk { gap: .15rem; font-size: .92em; }
+  .talen--balk a { min-width: 2rem; min-height: 2.75rem; }
+  /* op klein scherm staat de taal bovenaan elke pagina, zonder dat je het menu hoeft te openen */
+  .talen--boven { display: none; position: absolute; z-index: 20; top: calc(.35rem + env(safe-area-inset-top)); right: calc(var(--marge) - .75rem); }
+  .talen--boven a { min-width: 2.75rem; min-height: 2.75rem; }
+  .talen--blad { justify-content: center; gap: .5rem; }
+  .talen--blad a { position: relative; min-height: 3rem; padding: 0 1.2rem 0 .95rem; color: var(--voor); font-weight: 650; border-radius: .9rem 2.6rem 2.6rem .9rem / 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--voor) 32%, transparent); }
+  /* een tik net naast een taal telt ook: eronder begint de lijst met pagina's */
+  .talen--blad a::after { content: ''; position: absolute; inset: -1rem -.25rem -1.3rem; }
+  .talen--blad a[aria-current] { background: var(--voor); color: var(--achter); text-decoration: none; box-shadow: none; }
   .nav__tip {
     position: relative; align-self: stretch; display: flex; align-items: center; padding: 0 2.7rem 0 3.1rem;
     background: var(--accent); color: var(--op-accent); font-weight: 650; text-decoration: none;
     border-radius: 0 4rem 4rem 0 / 50%; transition: padding .5s var(--veer);
   }
   /* de glimlachlijn van een French manicure */
-  .nav__tip::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 1.5rem; background: var(--inkt); border-radius: 0 100% 100% 0 / 50%; }
+  .nav__tip::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 1.5rem; background: var(--achter); border-radius: 0 100% 100% 0 / 50%; }
   .nav__tip span { position: relative; white-space: nowrap; }
   .nav__menu { display: none; min-height: 2.75rem; font-weight: 600; }
 
   .lamp { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; transition: background-color .3s, color .3s; }
-  .lamp:hover { background: color-mix(in srgb, var(--grond) 14%, transparent); }
+  .lamp:hover { background: color-mix(in srgb, var(--voor) 10%, transparent); }
   .lamp__leds { opacity: .5; transition: opacity .3s; }
   .lamp[aria-pressed='true'] { background: var(--diep); color: var(--op-diep); }
-  .lamp[aria-pressed='true'] .lamp__leds { opacity: 1; fill: var(--accent); }
+  .lamp[aria-pressed='true'] .lamp__leds { opacity: 1; fill: var(--gloed); }
   .lamp__tijd { position: absolute; top: 100%; margin-top: .35rem; padding: .1rem .55rem; border-radius: 1rem; background: var(--diep); color: var(--op-diep); font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
   .lamp__tijd:empty { display: none; }
 
   .uitgehard { position: fixed; z-index: 70; left: 50%; bottom: 6.5rem; translate: -50% 1rem; opacity: 0; padding: .8rem 1.5rem .9rem; border-radius: 1rem 3rem 3rem 1rem / 50%; background: var(--accent); color: var(--op-accent); font-weight: 600; pointer-events: none; transition: opacity .35s, translate .5s var(--uit); width: max-content; max-width: calc(100vw - 2rem); }
   .uitgehard:global(.toon) { opacity: 1; translate: -50% 0; }
 
-  .blad { position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; height: min(92dvh, 46rem); max-height: none; margin: 0; border: 0; padding: clamp(5rem, 17vh, 8rem) var(--marge) calc(1.4rem + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0 / 7.5rem 7.5rem 0 0; }
-  .blad[open] { display: flex; flex-direction: column; justify-content: space-between; animation: blad .6s var(--uit); }
-  .blad::backdrop { background: color-mix(in srgb, var(--diep) 72%, transparent); }
+  .blad { position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; height: min(92dvh, 46rem); max-height: none; margin: 0; border: 0; padding: clamp(2.6rem, 8vh, 4.4rem) var(--marge) calc(1.4rem + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0 / 7.5rem 7.5rem 0 0; }
+  .blad[open] { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1.5rem; animation: blad .6s var(--uit); }
+  .blad::backdrop { background: color-mix(in srgb, var(--diep) 78%, transparent); }
   @keyframes blad { from { transform: translateY(100%); } }
   .blad__lijst { display: grid; gap: .2rem; text-align: center; }
   .blad__lijst a { display: block; padding: .3rem; font-size: clamp(2.6rem, 12.5vw, 4rem); text-decoration: none; }
   .blad__lijst a[aria-current] { color: var(--gedempt); }
-  .blad__onder { display: grid; gap: 1.2rem; justify-items: center; }
-  .blad__talen { display: flex; gap: 1.6rem; }
-  .blad__talen a { display: block; padding: .7rem 0; }
-  .blad__talen a[aria-current] { text-decoration: none; font-weight: 650; }
+  .blad__dicht { flex: none; }
 
   @media (max-width: 62rem) {
     /* op klein scherm zit de balk binnen duimbereik */
     .nav { top: auto; bottom: calc(.8rem + env(safe-area-inset-bottom)); left: .8rem; right: .8rem; height: 3.7rem; padding-left: 1.15rem; gap: .5rem; }
-    .nav__lijst, .nav__talen { display: none; }
+    .nav__lijst, .talen--balk { display: none; }
+    .talen--boven { display: block; }
     .nav__menu { display: block; margin-left: auto; padding: 0 .7rem; }
     .nav__tip { padding: 0 1.9rem 0 2.5rem; }
     .lamp { order: 0; }
     .lamp__tijd { top: auto; bottom: 100%; margin: 0 0 .5rem; }
   }
-  @media (max-width: 25rem) { .nav { gap: .2rem; } .nav :global(.nav__logo) { height: 1.85rem; } .nav__menu { padding: 0 .4rem; } .nav__tip { padding: 0 1.5rem 0 2.1rem; } }
-  @media print { .nav { display: none; } }
+  @media (max-width: 25rem) { .talen--blad { gap: .35rem; } .talen--blad a { padding: 0 .9rem 0 .7rem; font-size: .95em; } .nav { gap: .2rem; } .nav :global(.nav__logo) { height: 1.85rem; } .nav__menu { padding: 0 .4rem; } .nav__tip { padding: 0 1.5rem 0 2.1rem; } }
+  /* zonder JavaScript geen knoppen die niets doen: alle pagina's staan in de voettekst */
+  :global(:root:not(.js)) :is(.nav__menu, .lamp) { display: none; }
+  :global(:root:not(.js)) .nav__tip { margin-left: auto; }
+  @media print { .nav, .talen--boven { display: none; } }
 </style>
 
 <script>
@@ -111,7 +126,16 @@ const taalDoel = (c: Taal) => url(pagina === 'nietGevonden' ? 'home' : pagina, c
   const blad = document.querySelector<HTMLDialogElement>('[data-menu]')!
   document.querySelector('[data-menu-open]')!.addEventListener('click', () => blad.showModal())
   document.querySelector('[data-menu-dicht]')!.addEventListener('click', () => blad.close())
-  blad.addEventListener('click', (e) => { if (e.target === blad) blad.close() })
+  // de gekozen taal onthouden, ook vanuit de voettekst: het hoofdadres opent dan voortaan in die taal
+  document.addEventListener('click', (e) => {
+    const link = (e.target as Element).closest<HTMLAnchorElement>('a[hreflang]')
+    if (!link) return
+    try { localStorage.setItem('nailique-taal', link.hreflang.slice(0, 2)) } catch { /* privémodus */ }
+    // de taal die al openstaat herlaadt niets, zodat een misser naast "Français" het menu niet sluit
+    if (link.pathname === location.pathname) e.preventDefault()
+  })
+  // enkel een tik boven het blad sluit; een tik net naast een link doet niets
+  blad.addEventListener('click', (e) => { if (e.target === blad && e.clientY < blad.getBoundingClientRect().top) blad.close() })
 
   // Een nagellamp gaat vanzelf uit na zestig seconden. Deze ook.
   const knop = document.querySelector<HTMLButtonElement>('[data-lamp-knop]')!

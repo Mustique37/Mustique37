@@ -23,7 +23,7 @@ const p = t.planner
   </header>
 
   <section class="rijst" aria-label={t.titel}>
-    <ul class="rijst__vlak op-inkt binnen tips">
+    <ul class="rijst__vlak op-licht binnen tips">
       {t.tips.map(([kop, tekst], i) => (
         <li>
           <h2 class="gelakt">{kop}</h2>
@@ -34,7 +34,7 @@ const p = t.planner
     </ul>
   </section>
 
-  <section class="rijst" style="--vorige: var(--inkt)" aria-labelledby="let-titel">
+  <section class="rijst" style="--vorige: var(--licht)" aria-labelledby="let-titel">
     <div class="rijst__vlak op-grond binnen let">
       <h2 class="groot" id="let-titel">{t.let.titel}</h2>
       <div>
@@ -86,14 +86,15 @@ const p = t.planner
   .pn__form { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 2.2rem; }
   .pn__form label { display: grid; gap: .4rem; flex: 1 1 15rem; }
   .pn__form span { font-weight: 600; }
-  .pn__form :is(select, input) { appearance: none; width: 100%; min-height: 3.6rem; padding: 0 1.3rem; border: 0; border-radius: 1rem 3.4rem 3.4rem 1rem / 50%; background: var(--inkt); color: var(--grond); font-weight: 600; cursor: pointer; }
+  .pn__form :is(select, input) { appearance: none; width: 100%; min-height: 3.6rem; padding: 0 1.3rem; border: 0; border-radius: 1rem 3.4rem 3.4rem 1rem / 50%; background: var(--licht); color: var(--inkt); font-weight: 600; cursor: pointer; }
   .pn__form select { padding-right: 3rem; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: .42em .42em; background-position: right calc(1.43rem + .42em - 1px) top 54%, right 1.43rem top 54%; background-repeat: no-repeat; }
-  .pn__form option { color: #1d0c14; background: #fff; }
+  .pn__form option { color: #14100d; background: #fff; }
   .pn__form input { position: relative; }
   .pn__form input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .pn__uit { margin-top: 2.4rem; min-height: 2.8em; font-variant-numeric: lining-nums; line-height: 1; }
   .pn__knoppen { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.6rem; }
-  .pn__rechts .podium { height: clamp(22rem, 46vw, 40rem); }
+  /* een lichtvlek houdt de nagel los van een vlak in dezelfde lak */
+  .pn__rechts .podium { height: clamp(22rem, 46vw, 40rem); background: radial-gradient(closest-side, color-mix(in oklab, var(--achter), var(--gloed) 46%), transparent); }
   .pn__schuif { display: block; margin-top: 1rem; font-weight: 600; }
   .pn__schuif > span { display: flex; justify-content: space-between; gap: 1rem; }
   .pn__schuif b { font-weight: 400; }

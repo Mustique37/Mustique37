@@ -1,31 +1,27 @@
-import { KLEUREN, NACHT, type Kleur } from '../config/kleuren'
-import { afstand, contrast, eersteOp, gedempt } from './contrast'
+import { KLEUREN, NACHT, STANDAARD, STUDIOKLEUREN, type Studio, type Tint } from '../config/kleuren'
+import { eersteOp, gedempt } from './contrast'
 
-/** Alle kleurrollen van één palet, inclusief de afgeleide. */
-export function rollen(s: Kleur['site']) {
-  const opDiep = eersteOp(s.diep, 7, s.inkt, s.grond, '#ffffff', '#1a0610')
-  const opAccent = eersteOp(s.accent, 5.5, s.diep, s.inkt, s.grond, '#ffffff', '#22040f')
-  // bij een paar lakken lijkt het accent te sterk op de inkt om erop te staan; dan neemt de diepe toon het over
-  const zichtbaar = afstand(s.accent, s.inkt) >= 0.13
+/** De rollen die met de lak meekleuren, met leesbare tekst erop. */
+export function lakrollen(t: Tint, s: Studio = STUDIOKLEUREN) {
+  const opDiep = eersteOp(t.diep, 7, s.licht, s.inkt)
   return {
-    grond: s.grond,
-    inkt: s.inkt,
-    zacht: contrast(s.zacht, s.grond) >= 4.6 ? s.zacht : gedempt(s.inkt, s.grond, 4.6),
-    diep: s.diep,
-    accent: s.accent,
-    'op-accent': opAccent,
-    'accent-inkt': zichtbaar ? s.accent : s.diep,
-    'op-accent-inkt': zichtbaar ? opAccent : opDiep,
+    accent: t.accent,
+    'op-accent': eersteOp(t.accent, 4.6, s.licht, s.inkt, '#ffffff', s.grond),
+    diep: t.diep,
     'op-diep': opDiep,
-    'zacht-diep': gedempt(opDiep, s.diep),
-    'zacht-inkt': gedempt(s.grond, s.inkt),
+    'zacht-diep': gedempt(opDiep, t.diep),
+    gloed: t.gloed,
+    'op-gloed': eersteOp(t.gloed, 5.5, t.diep, s.inkt, s.grond),
   }
 }
-const regel = (s: Kleur['site']) => Object.entries(rollen(s)).map(([k, v]) => `--${k}:${v}`).join(';')
+/** Alle kleurrollen: de vaste kleuren van de studio en die van de lak. */
+export const rollen = (t: Tint, s: Studio = STUDIOKLEUREN) => ({ grond: s.grond, licht: s.licht, inkt: s.inkt, zacht: s.zacht, ...lakrollen(t, s) })
+
+const regel = (r: Record<string, string>) => Object.entries(r).map(([k, v]) => `--${k}:${v}`).join(';')
 
 /** Eén regel per lak; <html data-kleur="..."> kiest. De lamp wint altijd. */
 export const paletCss = [
-  `:root{${regel(KLEUREN[0].site)}}`,
-  ...KLEUREN.slice(1).map((k) => `:root[data-kleur="${k.id}"]{${regel(k.site)}}`),
-  `:root[data-lamp="aan"]{${regel(NACHT)};color-scheme:dark}`,
+  `:root{${regel(rollen(STANDAARD.site))}}`,
+  ...KLEUREN.filter((k) => k !== STANDAARD).map((k) => `:root[data-kleur="${k.id}"]{${regel(lakrollen(k.site))}}`),
+  `:root[data-lamp="aan"]{${regel(rollen(NACHT, NACHT))};color-scheme:dark}`,
 ].join('')

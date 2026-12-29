@@ -51,7 +51,7 @@ export const en: Teksten = {
 
   kleurkaart: {
     titel: 'The Ghent colour chart',
-    intro: 'Sixteen polishes named after the city’s places, flavours and stubborn streak. Turn the wheel and the whole site gets a fresh coat.',
+    intro: 'Eighteen polishes named after the city’s places, flavours and stubborn streak. Turn the wheel and the site gets a fresh coat.',
     vorige: 'Previous colour', volgende: 'Next colour', kies: 'Choose a colour', gebruik: 'Try it in the atelier',
   },
   kleuren: {
@@ -71,6 +71,8 @@ export const en: Teksten = {
     kouter: ['Kouter', 'Pale pink with flowers, fresh as the Sunday flower market.'],
     stropken: ['Stropke', 'Amber tortoiseshell. The people of Ghent are known as noose bearers: stubborn and proud of it. So is this polish.'],
     drietorens: ['Three towers', 'Saint Nicholas, the Belfry and Saint Bavo, on every nail. Pride does not get any subtler.'],
+    stoverij: ['Stoverij', 'Deep, glossy brown, like the Flemish stew that has been simmering since this morning. Chips not included.'],
+    overpoort: ['Overpoort', 'Black as a night out on the student street. This polish stays out later than you do.'],
   },
   afwerkingen: { glans: 'High gloss', mat: 'Matt', chroom: 'Chrome', kattenoog: 'Cat eye', glitter: 'Glitter', parelmoer: 'Pearl', jelly: 'Jelly' },
   arts: {
@@ -269,7 +271,7 @@ export const en: Teksten = {
     titel: 'Privacy, short and clear',
     delen: [
       ['This site collects nothing', 'There are no cookies, no visitor statistics and no embedded content from other companies. Fonts and images come from the site itself.'],
-      ['What your browser remembers', 'If you choose a colour, stop the motion or design a set, your own browser keeps that choice. It stays on your device. Clear the site data in your browser and it is gone.'],
+      ['What your browser remembers', 'If you choose a language or a colour, stop the motion or design a set, your own browser keeps that choice. It stays on your device. Clear the site data in your browser and it is gone.'],
       ['Your message', 'The booking message is put together in your browser. It only leaves when you send it in Instagram. From then on Instagram’s own terms apply as well.'],
       ['Hosting', 'Like every website, this one runs on a server. The hosting provider briefly keeps technical data, such as your IP address, to prevent abuse.'],
       ['Your rights', 'You may ask what data the studio holds about you, for example from your chat, and have it corrected or erased. If you cannot work it out together, you can turn to the Belgian Data Protection Authority, Drukpersstraat 35, 1000 Brussels.'],
