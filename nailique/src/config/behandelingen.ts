@@ -1,6 +1,7 @@
 /**
  * De prijslijst van Nailique, overgenomen uit de eigen lijsten van de studio op Instagram
- * (nagels en pedicure, oktober 2026). Prijzen in euro.
+ * (nagels en pedicure, oktober 2026). De bijwerking staat niet op die lijsten en is er later bij gekomen.
+ * Prijzen in euro.
  *
  * Namen en uitleg staan per taal in src/i18n. Een prijs aanpassen doe je enkel hier: de kaart,
  * het totaal, het atelier, het bericht en de gegevens voor zoekmachines volgen vanzelf.
@@ -11,11 +12,12 @@ export type RegelId =
   | 'biab-nude' | 'biab-color' | 'biab-french'
   | 'gel-nude' | 'gel-color' | 'gel-french'
   | 'x-french' | 'x-chrome' | 'x-babyboom' | 'x-simpel' | 'x-uitgebreid'
+  | 'bij-eigen' | 'bij-ander'
   | 'verwijderen'
   | 'voet-soft' | 'voet-color' | 'voet-naturel' | 'voet-french' | 'voet-chrome'
   | 'eelt'
   | 'voet-af'
-export type GroepId = 'manicure' | 'biab' | 'gel' | 'extras' | 'verwijderen' | 'pedicure' | 'pedicurebiab' | 'eelt' | 'voetaf'
+export type GroepId = 'manicure' | 'biab' | 'gel' | 'extras' | 'bijwerking' | 'verwijderen' | 'pedicure' | 'pedicurebiab' | 'eelt' | 'voetaf'
 export type Waar = 'handen' | 'voeten'
 
 export interface Groep {
@@ -37,6 +39,8 @@ export const GROEPEN: Groep[] = [
   { id: 'extras', waar: 'handen', soort: 'extra', regels: [
     { id: 'x-french', prijs: 10 }, { id: 'x-chrome', prijs: 10 }, { id: 'x-babyboom', prijs: 10 },
     { id: 'x-simpel', prijs: 5 }, { id: 'x-uitgebreid', prijs: 10 }] },
+  // toeslag bovenop BIAB of gelverlenging: geen voor een set van de studio zelf, wel voor een set van een ander salon
+  { id: 'bijwerking', waar: 'handen', soort: 'extra', regels: [{ id: 'bij-eigen', prijs: 0 }, { id: 'bij-ander', prijs: 20 }] },
   { id: 'verwijderen', waar: 'handen', soort: 'los', regels: [{ id: 'verwijderen', prijs: 20 }] },
 
   { id: 'pedicure', waar: 'voeten', soort: 'basis', weken: [4, 6], regels: [

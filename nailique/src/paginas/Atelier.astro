@@ -244,7 +244,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   import { KLEUREN } from '../config/kleuren'
   import { TALEN, type Taal } from '../i18n'
   import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
-  import { REGELS, bewaarKeuze, euro, inWoorden, leesKeuze, totaal } from '../lib/keuze'
+  import { REGELS, bewaarKeuze, euro, inWoorden, isBijwerking, leesKeuze, totaal } from '../lib/keuze'
   import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, type Lak, type Ontwerp } from '../lib/ontwerp'
   import { omtrek } from '../lib/vorm'
   import { bewaarStory } from '../scripts/story'
@@ -362,8 +362,8 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   huis.querySelectorAll<HTMLButtonElement>('[data-doe]').forEach((b) => b.addEventListener('click', () => doe[b.dataset.doe!]()))
 
   $('[data-boek]').addEventListener('click', () => {
-    // voeten die al op de lijst stonden, blijven staan
-    bewaarKeuze([...opDeLijst(o), ...leesKeuze().filter((id) => REGELS[id].groep.waar === 'voeten' || id === 'verwijderen')])
+    // voeten die al op de lijst stonden, blijven staan, net als wat er met de oude set moet gebeuren
+    bewaarKeuze([...opDeLijst(o), ...leesKeuze().filter((id) => REGELS[id].groep.waar === 'voeten' || id === 'verwijderen' || isBijwerking(id))])
   })
   addEventListener('hashchange', () => { const n = uitAdres(); if (n && codeer(n) !== codeer(o)) wijzig(n) })
 

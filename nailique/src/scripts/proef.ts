@@ -1,5 +1,5 @@
 import { kleurVan } from '../config/kleuren'
-import { REGELS, basisVan, type Keuze } from '../lib/keuze'
+import { REGELS, basisVan, isBijwerking, type Keuze } from '../lib/keuze'
 import { hexToLinear, type NailSpec } from '../lib/gl/renderer'
 import { Nagel } from './nagel'
 import { Podium, clamp, mix, naar } from './podium'
@@ -36,6 +36,8 @@ export class Proef extends Podium {
   private nagels: Nagel[]
   private weg = 0
   private af = false
+  /** Uitgroei bij de riem in halve nagelbreedtes. Een bijwerking vult die op. */
+  private gat = 0
 
   /** klein: één nagel die uit de balk met het totaal steekt; hij volgt handen, of anders voeten. */
   constructor(canvas: HTMLCanvasElement, private waar: 'handen' | 'voeten', private keuze: Keuze, private klein = false) {
@@ -47,6 +49,7 @@ export class Proef extends Podium {
     opPalet(() => this.toon(this.keuze))
   }
   toon(keuze: Keuze) {
+    if (this.r && !rustig() && keuze.some(isBijwerking) && !this.keuze.some(isBijwerking)) this.gat = 0.85
     this.keuze = keuze
     if (this.klein) this.waar = keuze.some((id) => REGELS[id].groep.waar === 'handen') ? 'handen' : 'voeten'
     const lak = lakVan(keuze, this.waar)
@@ -59,13 +62,14 @@ export class Proef extends Podium {
     })
     if (this.r) this.invoer()
   }
-  protected get haast() { return this.nagels.some((n) => n.bezig) || Math.abs(this.weg - Number(this.af)) > 0.01 }
+  protected get haast() { return this.gat > 0 || this.nagels.some((n) => n.bezig) || Math.abs(this.weg - Number(this.af)) > 0.01 }
   protected indeling() { this.r.distance = 2400 }
 
   protected teken(dt: number) {
     const { r } = this
     const B = r.width, H = r.height
     this.weg += (Number(this.af) - this.weg) * naar(dt, 4)
+    this.gat = Math.max(0, this.gat - dt * 0.6)
     r.begin('screen')
     const oud: NailSpec = { ...this.nagels[0].spec, a: hexToLinear(kleurVan(kleurId()).hex), finish: 'glitter', art: 'effen', seed: 0.9 }
     const adem = rustig() ? 0 : Math.sin(r.time * 0.6) * 0.03
@@ -75,7 +79,9 @@ export class Proef extends Podium {
       // onder de titel en boven de balk met het totaal blijven, ook met een lange nagel
       const w = this.klein ? Math.min(B * 0.33, (H * 0.94) / n.len) : Math.min(B * 0.2, H * 0.098, 118, (H * 0.58) / n.len)
       const pose = { x: B * 0.5, y: H * (this.klein ? 0.49 : 0.415), w, pivot: 0.5, rx: 0.12 - r.tilt[1] * 0.12, ry: -0.3 + r.tilt[0] * 0.3 + adem, rz: this.klein ? -0.06 : -0.36 + r.tilt[0] * 0.05, arch: 0.62 }
-      n.teken(r, pose)
+      const gat = Math.min(0.55, this.gat)
+      if (gat > 0.03) r.draw({ ...n.spec, len: n.len, a: NATUUR, finish: 'glans', art: 'effen' }, pose)
+      n.teken(r, gat > 0.03 ? { ...pose, veeg: -(gat + 0.18) / n.len } : pose)
       if (this.weg > 0.02) r.draw({ ...oud, len: n.len }, { ...pose, veeg: mix(0, 0.46, this.weg) })
     } else {
       const k = Math.min(B / 300, H / 190)

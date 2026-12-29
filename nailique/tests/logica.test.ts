@@ -34,9 +34,25 @@ test('simpele en uitgebreide nail art sluiten elkaar uit', () => {
   assert.deepEqual(opgekuist(['gel-nude', 'x-simpel', 'x-uitgebreid']), ['gel-nude', 'x-uitgebreid'])
   assert.deepEqual(opgekuist(['gel-nude', 'x-uitgebreid', 'x-simpel']), ['gel-nude', 'x-simpel'])
 })
+test('een bijwerking hoort bij BIAB of gel, en enkel een set van een ander salon krijgt een toeslag', () => {
+  for (const id of ['bij-eigen', 'bij-ander'] as const) {
+    for (const keuze of [[], ['manicure'], ['voet-naturel']] as const) assert.equal(status([...keuze], id), 'wacht')
+    assert.deepEqual(opgekuist([id]), [])
+    assert.deepEqual(wissel(['gel-nude', id], 'manicure'), ['manicure'])
+  }
+  assert.equal(totaal(wissel(['biab-color'], 'bij-eigen')), REGELS['biab-color'].prijs)
+  assert.equal(totaal(wissel(['gel-nude'], 'bij-ander')), REGELS['gel-nude'].prijs + 20)
+})
+test('een set wordt bijgewerkt of verwijderd, nooit allebei', () => {
+  let keuze = wissel(['biab-nude'], 'verwijderen')
+  for (const id of ['bij-ander', 'bij-eigen', 'verwijderen', 'bij-ander'] as const) {
+    keuze = wissel(keuze, id)
+    assert.deepEqual(keuze, ['biab-nude', id])
+  }
+})
 test('elke regel heeft een prijs en een naam in elke taal', () => {
   for (const regel of GROEPEN.flatMap((g) => g.regels)) {
-    assert.ok(regel.prijs > 0, regel.id)
+    assert.ok(regel.prijs > 0 || regel.id === 'bij-eigen', regel.id)
     for (const taal of TAALCODES) assert.ok(TALEN[taal].kaart.regels[regel.id]?.every(Boolean), `${taal} ${regel.id}`)
   }
 })
@@ -64,6 +80,14 @@ test('het bericht bevat naam, behandeling, ontwerp en prijs', () => {
     const bericht = maakBericht({ naam: 'Lotte', keuze: ['gel-color', 'x-chrome'], dag: 1, moment: 1, vanaf: '2027-01-19', nu: 0, extra: '', ontwerp: { tekst: beschrijf(BEGIN, t), link: 'https://voorbeeld.be/#set=1' } }, t)
     for (const deel of ['Lotte', t.kaart.regels['gel-color'][1], t.kaart.regels['x-chrome'][1], '19', 'https://voorbeeld.be/#set=1', '60']) assert.ok(bericht.includes(deel), `${taal}: ${deel}\n${bericht}`)
     assert.doesNotMatch(bericht, /undefined|NaN|[{}]/)
+  }
+})
+
+test('het bericht zegt of een bijwerking een set van Nailique of van een ander salon is', () => {
+  for (const taal of TAALCODES) {
+    const t = TALEN[taal]
+    const bericht = (bij: 'bij-eigen' | 'bij-ander') => maakBericht({ naam: 'Lotte', keuze: ['biab-color', 'x-chrome', bij, 'voet-soft'], dag: 0, moment: 0, vanaf: '', nu: 3, extra: '' }, t)
+    for (const [bij, prijs] of [['bij-eigen', '100'], ['bij-ander', '120']] as const) for (const deel of [`(${t.kaart.regels[bij][1]})`, t.afspraak.toestand[3], prijs]) assert.ok(bericht(bij).includes(deel), `${taal}: ${deel}\n${bericht(bij)}`)
   }
 })
 

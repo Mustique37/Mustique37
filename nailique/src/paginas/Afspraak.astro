@@ -36,8 +36,9 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
       <fieldset class="erbij" data-erbij>
         <legend class="kop klein">{t.erbij}</legend>
         <div>
-          {erbij.map((r) => <label data-regel={r.id}><input type="checkbox" name="erbij" value={r.id} /><span>{kaart.regels[r.id][1]} <b>+ {euro(REGELS[r.id].prijs, locale)}</b></span></label>)}
+          {erbij.map((r) => <label data-regel={r.id}><input type="checkbox" name="erbij" value={r.id} /><span>{kaart.regels[r.id][1]}&ensp;<b>+ {euro(REGELS[r.id].prijs, locale)}</b></span></label>)}
         </div>
+        <p class="erbij__wacht" data-bij-wacht hidden>{t.bijWacht}</p>
       </fieldset>
       <label class="nog"><span class="kop klein">{t.velden.extra}</span><small>{t.velden.extraHulp}</small><textarea name="extra" rows="2" maxlength="600"></textarea></label>
     </form>
@@ -92,9 +93,12 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
   .erbij input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
   .erbij span { display: block; padding: .62rem 1.7rem .7rem 1rem; border-radius: .9rem 3rem 3rem .9rem / 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--voor) 42%, transparent); font-weight: 550; line-height: 1.2; transition: background-color .25s, color .25s, box-shadow .25s; }
   .erbij span::first-letter { text-transform: uppercase; }
-  .erbij b { font-weight: 400; white-space: nowrap; margin-left: .25em; }
+  .erbij b { font-weight: 400; white-space: nowrap; }
   .erbij :checked + span { background: var(--accent); color: var(--op-accent); box-shadow: none; }
   .erbij :focus-visible + span { outline: 3px solid currentColor; outline-offset: 3px; }
+  .erbij :disabled { cursor: default; }
+  .erbij :disabled + span { opacity: .7; }
+  .erbij__wacht { margin-top: .8rem; font-size: .92em; color: var(--gedempt); }
   .nog { display: grid; max-width: 44rem; }
   .nog .klein { margin-bottom: .3rem; }
   .nog small { font-size: .92em; color: var(--gedempt); margin-bottom: .8rem; }
@@ -140,7 +144,7 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
   import { lakVan } from '../scripts/proef'
   import { opPalet } from '../scripts/thema'
   import { TALEN, type Taal } from '../i18n'
-  import { REGELS, basisVan, bewaarKeuze, leesKeuze, opgekuist, status, type Keuze } from '../lib/keuze'
+  import { REGELS, basisVan, bewaarKeuze, isBijwerking, leesKeuze, opgekuist, status, type Keuze } from '../lib/keuze'
   import { maakBericht } from '../lib/bericht'
   import { BEGIN, beschrijf, codeer, decodeer, opDeLijst, type Ontwerp } from '../lib/ontwerp'
   import type { RegelId } from '../config/behandelingen'
@@ -153,7 +157,10 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
   const stand = document.querySelector<HTMLElement>('[data-stand]')!
   const ballon = document.querySelector<HTMLElement>('[data-bericht]')!
   const vakjes = [...vorm.querySelectorAll<HTMLInputElement>('input[name="erbij"]')]
+  const bijWacht = vorm.querySelector<HTMLElement>('[data-bij-wacht]')!
   const hint = stand.textContent!
+  /** Vanaf hier in de lijst "Op mijn nagels zit nu" draag je een set die bijgewerkt kan worden: BIAB of gel, acryl. */
+  const DRAAGT_SET = 3
 
   // Het ontwerp uit het atelier komt mee in het adres en blijft bij deze bezoeker, tot hij het weglaat.
   const SET = 'nailique-mee'
@@ -192,9 +199,13 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
     for (const v of vakjes) {
       const id = v.value as RegelId
       const kan = status(keuze, id) === 'kan' && (id !== 'voet-af' || !!basisVan(keuze, 'voeten') || keuze.includes(id))
-      v.closest('label')!.hidden = !kan
+      // een bijwerking blijft altijd zichtbaar, en wacht op BIAB of een gelverlenging
+      v.closest('label')!.hidden = !kan && !isBijwerking(id)
+      v.disabled = !kan
       v.checked = keuze.includes(id)
     }
+    bijWacht.hidden = status(keuze, 'bij-eigen') === 'kan'
+    if (keuze.some(isBijwerking) && +veld('nu').value < DRAAGT_SET) veld('nu').value = String(DRAAGT_SET)
     meetvelden.forEach(pas)
     bericht = maakBericht({
       naam: naam.value.trim(), keuze, dag: +veld('dag').value, moment: +veld('moment').value, vanaf: vanaf.value, nu: +veld('nu').value, extra: extra.value,
@@ -220,6 +231,10 @@ const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels
       keuze = opgekuist(el.checked ? [...keuze, el.value] : keuze.filter((id) => id !== el.value))
       bewaarKeuze(keuze)
       if (!set) lak()
+    } else if (el.name === 'nu' && +el.value < DRAAGT_SET && keuze.some(isBijwerking)) {
+      // zonder set valt er niets bij te werken
+      keuze = keuze.filter((id) => !isBijwerking(id))
+      bewaarKeuze(keuze)
     } else if (el === naam) { naam.removeAttribute('aria-invalid'); meld() }
     toon()
   })

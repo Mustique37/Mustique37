@@ -102,6 +102,13 @@ uit['regel-x-chrome'] = vinger({ a: '#F3C4CE', finish: 'chroom', len: 5.2, shape
 uit['regel-x-babyboom'] = vinger({ a: '#F0B9B4', b: '#ffffff', art: 'ombre', len: 5.2, shape: 'amandel' })
 uit['regel-x-simpel'] = vinger({ a: ROZE, b: '#7E123E', art: 'stippen', len: 5.2, shape: 'amandel' })
 uit['regel-x-uitgebreid'] = vinger({ a: '#F7DDE0', b: '#EE3F83', art: 'azalea', len: 5.2, shape: 'amandel', seed: 0.21 })
+/* Bijwerking: de lak schoof mee naar voren, en bij de riem piept de eigen nagel. */
+const uitgegroeid = (over: number, deel: Partial<NailSpec> & { a: string | RGB; b?: string | RGB }) => {
+  const s = S({ len: 5, ...deel })
+  return liggend([[eigen(s.len, s.shape)], [s, { veeg: -(over + 0.18) / s.len }]], s.len, 150, 56, 21, 2.4)
+}
+uit['regel-bij-eigen'] = uitgegroeid(0.55, { a: '#CF1B1F', shape: 'ovaal' })
+uit['regel-bij-ander'] = uitgegroeid(0.95, { a: '#3549C8', shape: 'squoval' })
 uit['regel-verwijderen'] = vinger({ a: '#E0337A', finish: 'glitter', len: 5, shape: 'ballerina', seed: 0.9 }, [[eigen(5, 'ballerina')]])
 uit['regel-voet-soft'] = tenen({ a: NATUUR }, 150, 64)
 uit['regel-voet-color'] = tenen({ a: '#E8354A' }, 150, 64)

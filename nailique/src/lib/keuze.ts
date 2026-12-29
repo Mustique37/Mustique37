@@ -10,6 +10,8 @@ export type Keuze = RegelId[]
 export const basisVan = (keuze: Keuze, waar: 'handen' | 'voeten') =>
   keuze.find((id) => REGELS[id].groep.waar === waar && REGELS[id].groep.soort === 'basis')
 
+export const isBijwerking = (id: RegelId) => REGELS[id].groep.id === 'bijwerking'
+
 /** Kan deze regel er nu bij? Extra's hebben een basis nodig, en sommige zitten al in de prijs. */
 export function status(keuze: Keuze, id: RegelId): 'kan' | 'inbegrepen' | 'wacht' {
   const { groep } = REGELS[id]
@@ -21,6 +23,9 @@ export function status(keuze: Keuze, id: RegelId): 'kan' | 'inbegrepen' | 'wacht
   return 'kan'
 }
 
+/** Van elke rij kan er maar één tegelijk. Een set wordt bijgewerkt of verwijderd, nooit allebei. */
+const NIET_SAMEN: RegelId[][] = [['x-simpel', 'x-uitgebreid'], ['bij-eigen', 'bij-ander', 'verwijderen']]
+
 /** Haalt weg wat niet samen kan en zet alles in de volgorde van de prijslijst. */
 export function opgekuist(ids: readonly string[]): Keuze {
   let keuze = REGEL_IDS.filter((id) => ids.includes(id))
@@ -29,9 +34,9 @@ export function opgekuist(ids: readonly string[]): Keuze {
     const laatste = [...ids].reverse().find((id) => { const r = REGELS[id as RegelId]; return r?.groep.waar === waar && r.groep.soort === 'basis' })
     keuze = keuze.filter((id) => REGELS[id].groep.waar !== waar || REGELS[id].groep.soort !== 'basis' || id === laatste)
   }
-  if (keuze.includes('x-simpel') && keuze.includes('x-uitgebreid')) {
-    const weg = ids.lastIndexOf('x-simpel') > ids.lastIndexOf('x-uitgebreid') ? 'x-uitgebreid' : 'x-simpel'
-    keuze = keuze.filter((id) => id !== weg)
+  for (const rij of NIET_SAMEN) {
+    const laatste = [...ids].reverse().find((id) => rij.includes(id as RegelId))
+    keuze = keuze.filter((id) => !rij.includes(id) || id === laatste)
   }
   return keuze.filter((id) => status(keuze, id) === 'kan')
 }
@@ -58,7 +63,7 @@ export function bewaarKeuze(keuze: Keuze) {
   try { keuze.length ? localStorage.setItem(SLEUTEL, JSON.stringify(keuze)) : localStorage.removeItem(SLEUTEL) } catch { /* privémodus */ }
 }
 
-/** "BIAB full color met chrome en simpele nail art, en een soft pedicure" */
+/** "BIAB full color met chrome en simpele nail art (bijwerking, set van Nailique) en een soft pedicure" */
 export function inWoorden(keuze: Keuze, t: { regels: Record<RegelId, [string, string]>; met: string; en: string }) {
   const som = (rij: string[]) => (rij.length < 2 ? rij.join('') : `${rij.slice(0, -1).join(', ')} ${t.en} ${rij[rij.length - 1]}`)
   const vol = (id: RegelId) => t.regels[id][1]
@@ -66,8 +71,10 @@ export function inWoorden(keuze: Keuze, t: { regels: Record<RegelId, [string, st
   for (const waar of ['handen', 'voeten'] as const) {
     const basis = basisVan(keuze, waar)
     if (!basis) continue
-    const erbij = keuze.filter((id) => REGELS[id].groep.waar === waar && REGELS[id].groep.soort === 'extra').map(vol)
-    delen.push(vol(basis) + (erbij.length ? ` ${t.met} ${som(erbij)}` : ''))
+    const extras = keuze.filter((id) => REGELS[id].groep.waar === waar && REGELS[id].groep.soort === 'extra')
+    const erbij = extras.filter((id) => !isBijwerking(id)).map(vol)
+    const bij = extras.find(isBijwerking)
+    delen.push(vol(basis) + (erbij.length ? ` ${t.met} ${som(erbij)}` : '') + (bij ? ` (${vol(bij)})` : ''))
   }
   delen.push(...keuze.filter((id) => REGELS[id].groep.soort === 'los').map(vol))
   return som(delen)
