@@ -90,15 +90,7 @@ export abstract class Podium {
     await this.bouw()
     await this.voorbereiden()
     this.stelOp()
-    this.canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault()
-      this.gereed = false
-    })
-    this.canvas.addEventListener('webglcontextrestored', async () => {
-      await this.bouw()
-      this.stelOp()
-      this.vraag()
-    })
+    this.bewaak()
     if (!this.opties.still) {
       new ResizeObserver(() => {
         const m = `${this.canvas.clientWidth}x${this.canvas.clientHeight}`
@@ -108,6 +100,38 @@ export abstract class Podium {
       opPalet(() => { this.paletDoel = alsRGB(palet()); this.vraag() })
     }
     this.vraag()
+  }
+
+  /** Gooit het toestel de grafische context weg, dan neemt na twee tellen de vlakke versie over tot de 3D terug is. */
+  private bewaak() {
+    const toon = (gl: 'ja' | 'nee') => {
+      this.canvas.parentElement!.dataset.gl = gl
+      dispatchEvent(new Event('resize'))
+    }
+    const val = () => {
+      setTimeout(() => {
+        if (this.gereed) return
+        // op de achtergrond is een verloren context normaal, die komt terug zodra de bezoeker terug is
+        if (document.hidden) document.addEventListener('visibilitychange', val, { once: true })
+        else toon('nee')
+      }, 2000)
+    }
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault()
+      this.gereed = false
+      val()
+    })
+    this.canvas.addEventListener('webglcontextrestored', async () => {
+      try {
+        await this.bouw()
+        toon('ja')
+        this.stelOp()
+        this.vraag()
+      } catch (fout) {
+        console.warn(fout)
+        toon('nee')
+      }
+    })
   }
 
   private stelOp() {

@@ -108,6 +108,8 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     linear-gradient(transparent var(--lijn), var(--diep) calc(var(--lijn) + 1px)),
     radial-gradient(var(--vlek), var(--wit), color-mix(in oklab, var(--grond), var(--wit) 55%) 42%, color-mix(in oklab, var(--grond), var(--wit) 14%) 78%, transparent 100%),
     var(--grond); }
+  /* valt de 3D weg, dan telt haar waterlijn niet meer: de uitleg moet op de lak staan */
+  .at__toneel[data-gl='nee'] { --lijn: 83.5% !important; }
   .at__kop { position: absolute; z-index: 1; left: var(--marge); top: 7rem; max-width: clamp(10.5rem, 17vw, 15rem); pointer-events: none; }
   .at__kop h1 { font-size: clamp(2.6rem, 4.4vw, 4.4rem); }
   .at__kop p { margin-top: .7rem; }
@@ -214,7 +216,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     @media (max-width: 22.4rem) { .at__kop { left: .9rem; max-width: 5.4rem; } .at__kop h1 { font-size: 1.9rem; } .at__kop p { font-size: .84rem; } }
     .at__geen, .at__zonder { right: var(--marge); bottom: 2.9rem; font-size: .95rem; line-height: 1.35; }
     .at__plat { translate: -50% -62%; }
-    .at__toneel[data-gl='nee'], :global(:root:not(.js)) .at__toneel { --lijn: 70%; }
+    .at__toneel[data-gl='nee'], :global(:root:not(.js)) .at__toneel { --lijn: 70% !important; }
     .at__paneel { margin: -2.2rem 0 0; padding: 1.4rem var(--marge) calc(6rem + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0 / 2.2rem 2.2rem 0 0; min-height: 50svh; overflow: visible; gap: .75rem; }
     .at__welke { justify-content: space-between; padding-top: .3rem; }
     .at__welke label { min-width: 2.75rem; }
