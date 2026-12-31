@@ -6,7 +6,7 @@ import kopLetter from '@fontsource-variable/grenze-gotisch/files/grenze-gotisch-
 import tekstLetter from '@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2?url'
 import Nav from '../components/Nav.astro'
 import Voet from '../components/Voet.astro'
-import { KLEUREN, STUDIOKLEUREN } from '../config/kleuren'
+import { KLEUREN, STANDAARD } from '../config/kleuren'
 import { GROEPEN } from '../config/behandelingen'
 import { INSTAGRAM, STUDIO } from '../config/studio'
 import { TAALCODES, TALEN, url, vul, type Pagina, type Taal } from '../i18n'
@@ -65,9 +65,9 @@ const gegevens = {
     })),
   }),
 }
-// Voor de eerste verfbeurt: gekozen kleur en beweging terugzetten, zodat de site niet verspringt.
+// Voor de eerste verfbeurt: gekozen kleur en beweging terugzetten, zodat de site en de balk van de browser niet verspringen.
 // Wie een browser in het Nederlands, Frans of Engels heeft, kiest zelf een taal: dan mag de browser de Franse pagina niet uit zichzelf terugvertalen.
-const vooraf = `(function(d){try{var k=localStorage.getItem('nailique-lak');if(${JSON.stringify(KLEUREN.map((k) => k.id))}.indexOf(k)>-1)d.dataset.kleur=k;if(localStorage.getItem('nailique-beweging')==='uit')d.dataset.beweging='uit'}catch(e){}if(/^(nl|fr|en)/i.test(navigator.language)){var m=document.createElement('meta');m.name='google';m.content='notranslate';document.head.append(m);d.translate=false}d.classList.add('js')})(document.documentElement)`
+const vooraf = `(function(d){try{var k=localStorage.getItem('nailique-kleur'),g=${JSON.stringify(Object.fromEntries(KLEUREN.map((k) => [k.id, k.site.grond])))};if(g.hasOwnProperty(k)){d.dataset.kleur=k;document.querySelector('[name=theme-color]').content=g[k]}if(localStorage.getItem('nailique-beweging')==='uit')d.dataset.beweging='uit'}catch(e){}if(/^(nl|fr|en)/i.test(navigator.language)){var m=document.createElement('meta');m.name='google';m.content='notranslate';document.head.append(m);d.translate=false}d.classList.add('js')})(document.documentElement)`
 // Koos je eerder Frans of Engels, dan opent het hoofdadres in die taal. Niet bij "vorige", en niet vanaf een pagina van de site zelf.
 const thuis = pagina === 'home' && taal === 'nl'
   ? `(function(){try{var t=${JSON.stringify(Object.fromEntries(TAALCODES.filter((c) => c !== 'nl').map((c) => [c, url('home', c)])))}[localStorage.getItem('nailique-taal')],n=performance.getEntriesByType('navigation')[0];if(t&&(!n||n.type==='navigate')&&document.referrer.indexOf(location.origin+'/'))location.replace(t+location.hash)}catch(e){}})()`
@@ -78,11 +78,11 @@ const thuis = pagina === 'home' && taal === 'nl'
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content={STANDAARD.site.grond} />
     <script is:inline set:html={vooraf} />
     {thuis && <script is:inline set:html={thuis} />}
     <title>{titel}</title>
     <meta name="description" content={over} />
-    <meta name="theme-color" content={STUDIOKLEUREN.grond} />
     {verborgen && <meta name="robots" content="noindex, nofollow" />}
     {hier && <link rel="canonical" href={hier} />}
     {bestaat && TAALCODES.map((c) => <link rel="alternate" hreflang={TALEN[c].locale} href={new URL(url(pagina, c), Astro.site).href} />)}

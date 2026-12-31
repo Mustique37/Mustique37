@@ -11,12 +11,12 @@ const B = 1080, H = 1920
 /** Maakt van het ontwerp een beeld op storyformaat: de hand, de naam van de studio en wat er op de nagels zit. */
 export async function bewaarStory(scene: Atelier, o: Ontwerp, t: Teksten) {
   await document.fonts.load('430 80px "Grenze Gotisch Variable"')
-  const p = rollen(palet(), palet())
+  const p = rollen(palet())
   const c = document.createElement('canvas')
   c.width = B
   c.height = H
   const k = c.getContext('2d')!
-  k.fillStyle = p.grond
+  k.fillStyle = p.wand
   k.fillRect(0, 0, B, H)
 
   // woordmerk als Instagramnaam
@@ -49,14 +49,20 @@ export async function bewaarStory(scene: Atelier, o: Ontwerp, t: Teksten) {
   k.fillRect(0, 1310, B, H - 1310)
   k.fillStyle = p['op-diep']
   k.textAlign = 'center'
-  k.font = '430 54px "Grenze Gotisch Variable"'
-  const regels: string[] = []
-  let regel = ''
-  for (const woord of beschrijf(o, t).split(' ')) {
-    if (k.measureText(`${regel} ${woord}`).width > B - 180 && regel) { regels.push(regel); regel = woord } else regel = regel ? `${regel} ${woord}` : woord
+  const breek = (maat: number) => {
+    k.font = `430 ${maat}px "Grenze Gotisch Variable"`
+    const regels = ['']
+    for (const woord of beschrijf(o, t).split(' ')) {
+      const langer = `${regels[regels.length - 1]} ${woord}`.trim()
+      if (k.measureText(langer).width > B - 180) regels.push(woord)
+      else regels[regels.length - 1] = langer
+    }
+    return regels
   }
-  regels.push(regel)
-  regels.slice(0, 3).forEach((r, i) => k.fillText(r, B / 2, 1668 + (i - Math.min(regels.length, 3) + 1) * 60))
+  // een lange beschrijving krijgt kleinere letters, zodat de zin nooit halverwege stopt
+  let maat = 54, regels = breek(maat)
+  while (regels.length * maat > 180 && maat > 30) regels = breek((maat -= 4))
+  regels.forEach((r, i) => k.fillText(r, B / 2, 1668 + (i - regels.length + 1) * maat * 1.12))
 
   const blob = await new Promise<Blob>((klaar, fout) => c.toBlob((b) => (b ? klaar(b) : fout(new Error('geen beeld'))), 'image/png'))
   const bestand = new File([blob], 'nailique-set.png', { type: 'image/png' })

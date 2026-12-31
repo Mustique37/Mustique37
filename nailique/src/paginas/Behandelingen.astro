@@ -23,8 +23,8 @@ const TPO = 'https://single-market-economy.ec.europa.eu/sectors/cosmetics/tpo-na
 
   <form class="pl" data-prijslijst={JSON.stringify(teksten)}>
     {(['handen', 'voeten'] as const).map((waar) => (
-      <section class="rijst" id={waar} style={`--vorige: var(--${waar === 'handen' ? 'grond' : 'licht'})`} aria-labelledby={`pl-${waar}`}>
-        <div class={`rijst__vlak pl__vlak ${waar === 'handen' ? 'op-licht' : 'op-diep'}`}>
+      <section class="rijst" id={waar} style={`--vorige: var(--${waar === 'handen' ? 'grond' : 'inkt'})`} aria-labelledby={`pl-${waar}`}>
+        <div class={`rijst__vlak pl__vlak ${waar === 'handen' ? 'op-inkt' : 'op-diep'}`}>
           <div class="pl__staal">
             <h2 class="groot" id={`pl-${waar}`}>{kaart[waar]}</h2>
             <div class="podium"><canvas aria-hidden="true" data-proef={waar}></canvas><img class="podium__beeld" src={(waar === 'handen' ? losseNagel : teennagels).src} alt="" loading="lazy" /></div>

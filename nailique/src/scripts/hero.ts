@@ -1,12 +1,16 @@
-import { hexToLinear, type Art, type Finish, type NailSpec, type RGB, type Shape } from '../lib/gl/renderer'
+import { STANDAARD, kleurVan, type Kleur } from '../config/kleuren'
 import { NA, QUE, X_HOOGTE } from '../config/woordmerk'
-import { willekeurigeLak } from '../lib/lak'
+import { hexToLinear, type Art, type Finish, type RGB, type Shape } from '../lib/gl/renderer'
+import { valtOp, willekeurigeLak } from '../lib/lak'
 import { Nagel } from './nagel'
 import { Podium, clamp, glad, mix, naar, veer, type PodiumOpties } from './podium'
-import { rustig } from './thema'
+import { kleurId, opPalet, rustig, zetKleur } from './thema'
 
 interface Toren {
   nagel: Nagel
+  /** De lak van de kleurkaart die de hele site krijgt als je deze toren aantikt, en de kleur die je ziet. */
+  lak: Kleur
+  hex: string
   /** Hoogte in de skyline, 0..1. */
   hoogte: number
   /** Plaats in het woordmerk (i, l, i) of -1. */
@@ -18,23 +22,20 @@ interface Toren {
   leun: number
 }
 
-const T = (shape: Shape, a: string, b: string, finish: Finish, art: Art, seed: number): NailSpec => ({
-  shape, len: 5, a: hexToLinear(a), b: hexToLinear(b), finish, art, seed,
-})
-
-/** De skyline: tien torens, de drie van Gent in het midden. */
-const START: [NailSpec, number, number][] = [
-  [T('ovaal', '#F6EADB', '#8A5632', 'glans', 'azalea', 0.21), 0.46, -1],
-  [T('ballerina', '#8C5A38', '#F0D9BF', 'glans', 'druppels', 0.44), 0.63, -1],
-  [T('amandel', '#4B2A1B', '#F0D9BF', 'kattenoog', 'effen', 0.52), 0.56, -1],
-  [T('vierkant', '#EBCFB6', '#17110E', 'glans', 'trapgevel', 0.3), 0.7, -1],
-  [T('amandel', '#EBCDB0', '#8C4A24', 'glans', 'aura', 0.4), 0.82, 0],
-  [T('stiletto', '#E6BE94', '#FFFFFF', 'chroom', 'effen', 0.4), 1, 1],
-  [T('amandel', '#5E3420', '#F0D9BF', 'glans', 'effen', 0.7), 0.77, 2],
-  [T('ballerina', '#F6EADB', '#17110E', 'glans', 'golven', 0.12), 0.6, -1],
-  [T('stiletto', '#17110E', '#E8B24A', 'glans', 'bladgoud', 0.61), 0.72, -1],
-  [T('ovaal', '#C9781E', '#3A1A08', 'glans', 'schildpad', 0.3), 0.5, -1],
+/** De skyline: tien torens, de drie van Gent in het midden. Per toren de lak die erbij hoort, de hoogte, de letter en het ontwerp. */
+const START: [string, number, number, Shape, string, string, Finish, Art, number][] = [
+  ['kouter', 0.46, -1, 'ovaal', '#F6E1DD', '#EE5A93', 'glans', 'azalea', 0.21],
+  ['mosterd', 0.63, -1, 'ballerina', '#DDA01F', '#5A2A05', 'glans', 'druppels', 0.44],
+  ['leie', 0.56, -1, 'amandel', '#0F4F55', '#CFEFEA', 'kattenoog', 'effen', 0.52],
+  ['waterzooi', 0.7, -1, 'vierkant', '#F0C4BF', '#7E123E', 'glans', 'trapgevel', 0.3],
+  ['azalea', 0.82, 0, 'amandel', '#F6C9D3', '#E0316F', 'glans', 'aura', 0.4],
+  ['drietorens', 1, 1, 'stiletto', '#F4C7D0', '#FFFFFF', 'chroom', 'effen', 0.4],
+  ['dullegriet', 0.77, 2, 'amandel', '#CF1B1F', '#FFD9D2', 'glans', 'effen', 0.7],
+  ['boekentoren', 0.6, -1, 'ballerina', '#F4E6E2', '#C81E1E', 'glans', 'golven', 0.12],
+  ['lamgods', 0.72, -1, 'stiletto', '#8E0F1B', '#EFBF4A', 'glans', 'bladgoud', 0.61],
+  ['drietorens', 0.5, -1, 'ovaal', '#5C0D2C', '#F3BFCB', 'glans', 'torens', 0.3],
 ]
+const HOOGSTE = 5
 
 export interface HeroMaten {
   /** Midden en halve breedte van de middelste toren, in css px. */
@@ -70,12 +71,20 @@ export class Hero extends Podium {
   private spoor = { x: -1e4, y: -1e4 }
   private volgende = 5.5
   private aangeraakt = false
+  /** De sitekleur waar de skyline op afgestemd is. */
+  private site = STANDAARD
 
   constructor(canvas: HTMLCanvasElement, protected o: HeroOpties = {}) {
     super(canvas, ['nagel', 'vijver', 'letter'], o)
-    this.torens = START.map(([spec, hoogte, letter]) => ({ nagel: new Nagel(spec), hoogte, letter, rijs: 0, duw: 0, duwV: 0, flits: 0, leun: 0 }))
+    this.torens = START.map(([lak, hoogte, letter, shape, a, b, finish, art, seed]) => ({
+      nagel: new Nagel({ shape, len: 5, a: hexToLinear(a), b: hexToLinear(b), finish, art, seed }),
+      lak: kleurVan(lak), hex: a, hoogte, letter, rijs: 0, duw: 0, duwV: 0, flits: 0, leun: 0,
+    }))
     if (o.still || rustig()) this.opening = 9
-    if (!o.still) this.luister()
+    if (o.still) return
+    this.luister()
+    this.kleurMee()
+    opPalet(() => this.kleurMee())
   }
 
   private luister() {
@@ -154,27 +163,54 @@ export class Hero extends Podium {
     this.druppelNr = (this.druppelNr + 1) % 6
   }
 
-  /** De toren onder dit punt (y van onderen), of -1. */
+  /** De toren onder of vlak naast dit punt (y van onderen), of -1. Een vinger mikt niet op de pixel. */
   raak(x: number, y: number) {
-    return this.vlakken.findIndex((v) => v && Math.abs(x - v.x) < v.w && y > this.water && y < v.top)
+    const speling = 12
+    let beste = -1, naast = speling
+    this.vlakken.forEach((v, i) => {
+      // wat nog onder water staat, kun je niet aantikken
+      if (!v || v.top <= this.water + 2 || y <= this.water || y >= v.top + speling) return
+      const d = Math.abs(x - v.x) - v.w
+      if (d < naast) { naast = d; beste = i }
+    })
+    return beste
   }
 
-  tik(i: number, zelf = true) {
+  /** Draagt de site een andere lak, dan krijgt elke toren die daarin zou wegvallen een nieuwe. */
+  private kleurMee() {
+    const site = kleurVan(kleurId())
+    if (site === this.site) return
+    this.site = site
+    for (const t of this.torens) if (!valtOp(t.lak, t.hex, site)) this.verf(t)
+  }
+  private verf(t: Toren) {
+    const { lak, spec } = willekeurigeLak(this.site)
+    t.lak = lak
+    t.hex = lak.hex
+    t.nagel.zet({ ...spec, shape: t.nagel.spec.shape, len: 5 }, rustig() || !this.r)
+  }
+  private herlak(i: number, kracht: number) {
     const t = this.torens[i]
-    if (!t || !this.r) return
-    if (zelf) this.aangeraakt = true
     t.duwV = -3.2
     t.flits = 1
-    // uit zichzelf blijft de skyline in beige, bruin en zwart; wie tikt, krijgt de hele kleurkaart
-    t.nagel.zet({ ...willekeurigeLak(!zelf), shape: t.nagel.spec.shape, len: 5 }, rustig())
+    this.verf(t)
     const v = this.vlakken[i]
-    if (v) this.druppel(v.x, this.water - 6, zelf ? 1 : 0.6)
+    if (v) this.druppel(v.x, this.water - 6, kracht)
     this.invoer()
   }
 
+  /** De hele site neemt de kleur van de aangetikte toren over; de toren zelf krijgt een nieuwe lak. */
+  tik(i: number) {
+    this.aangeraakt = true
+    zetKleur(this.torens[i].lak.id)
+    this.herlak(i, 1)
+  }
+  /** Tien nieuwe torens, en de site in de kleur die de hoogste had. */
   alles() {
-    if (rustig()) this.torens.forEach((_, i) => this.tik(i))
-    else this.torens.forEach((_, i) => setTimeout(() => this.tik(i), i * 70))
+    this.aangeraakt = true
+    this.site = this.torens[HOOGSTE].lak
+    zetKleur(this.site.id)
+    this.torens.forEach((_, i) => (rustig() ? this.herlak(i, 1) : setTimeout(() => this.herlak(i, 1), i * 70)))
   }
 
   protected get haast() { return this.opening < 2.5 || Math.abs(this.voortgang - this.getoond) > 0.002 }
@@ -195,7 +231,7 @@ export class Hero extends Podium {
     // in rust krijgt af en toe een toren vanzelf een nieuwe lak
     if (!stil && p > 0.9 && !this.aangeraakt && (this.volgende -= dt) < 0) {
       this.volgende = 2.8
-      this.tik(Math.floor(Math.random() * 10), false)
+      this.herlak(Math.floor(Math.random() * 10), 0.6)
     }
 
     const houdingen = this.torens.map((t, i) => {
@@ -252,9 +288,8 @@ export class Hero extends Podium {
     scene(true)
     r.begin('screen')
     const { grond: g, diep: d } = this.kl
-    // bovenaan weerkaatst de lak wat beige, maar ze blijft donker genoeg voor lichte tekst
-    const boven = [0, 1, 2].map((c) => mix(d[c], g[c], 0.2)) as RGB
-    r.drawPool({ water: wy, deep: d, top: boven, glint: this.kl.licht, drops: this.druppels, calm: stil ? 0.8 : 1 })
+    const boven = [0, 1, 2].map((c) => mix(g[c], d[c], 0.14)) as RGB
+    r.drawPool({ water: wy, deep: d, top: boven, glint: this.kl.inkt, drops: this.druppels, calm: stil ? 0.8 : 1 })
     scene(false)
   }
 }

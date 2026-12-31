@@ -1,9 +1,9 @@
-import { KLEURKAART } from '../config/kleuren'
+import { KLEUREN } from '../config/kleuren'
 import { hexToLinear, type NailSpec } from '../lib/gl/renderer'
 import { Podium, clamp, type PodiumOpties } from './podium'
 import { rustig } from './thema'
 
-const AANTAL = KLEURKAART.length
+const AANTAL = KLEUREN.length
 const STAP = (Math.PI * 2) / AANTAL
 const rond = (i: number) => ((i % AANTAL) + AANTAL) % AANTAL
 const LENGTES: Record<string, number> = { ovaal: 4.6, squoval: 4.7, vierkant: 5, amandel: 5.5, ballerina: 5.8, stiletto: 6.4 }
@@ -28,7 +28,7 @@ export class Waaier extends Podium {
   constructor(canvas: HTMLCanvasElement, start: number, protected o: WaaierOpties = {}) {
     super(canvas, ['nagel'], o)
     this.stand = this.doel = start
-    this.specs = KLEURKAART.map((k, i) => ({
+    this.specs = KLEUREN.map((k, i) => ({
       shape: k.vorm, len: LENGTES[k.vorm], a: hexToLinear(k.hex), b: hexToLinear(k.art), finish: k.finish, art: k.ontwerp, seed: (i * 0.377 + 0.21) % 1,
     }))
     if (!o.still) this.luister()

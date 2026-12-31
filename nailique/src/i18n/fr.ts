@@ -46,13 +46,13 @@ export const fr: Teksten = {
     // \u2060 houdt het woord heel als de knop smal is
     boek: 'Prendre rendez-\u2060vous',
     ontwerp: 'Créer votre set',
-    hint: 'Et pas deux pareilles. Touchez une tour pour lui donner un nouveau dessin.',
+    hint: 'Et pas deux pareilles. Touchez une tour et tout le site prend sa couleur.',
     alles: 'Revernir les dix',
   },
 
   kleurkaart: {
     titel: 'Le nuancier de Gand',
-    intro: 'Dix-huit vernis qui portent le nom d’un lieu, d’un goût ou d’un entêtement gantois. Tournez la roue, le site change de vernis.',
+    intro: 'Dix-huit vernis qui portent le nom d’un lieu, d’un goût ou d’un entêtement gantois. Tournez la roue, tout le site change de vernis.',
     vorige: 'Couleur précédente', volgende: 'Couleur suivante', kies: 'Choisir une couleur', gebruik: 'Essayer dans l’atelier',
   },
   kleuren: {

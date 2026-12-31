@@ -6,9 +6,7 @@ Website voor [@nailiquegent](https://www.instagram.com/nailiquegent/), in het Ne
 
 ## Het idee
 
-Gent heeft drie torens. Jij hebt er tien. De letters *i*, *l* en *i* in na**ili**que zijn drie nagels, en samen de skyline van de stad.
-
-Het palet is beige, zwart en bruin: beige is altijd de achtergrond, zwart zijn altijd de letters, en bruin is de lak. Kies je een andere lak, dan verandert alleen dat bruin mee.
+Gent heeft drie torens. Jij hebt er tien. De letters *i*, *l* en *i* in na**ili**que zijn drie nagels, en samen de skyline van de stad. Kies je een lak, op het wiel, op een toren of in het atelier, dan lakt de hele site mee.
 
 - **Atelier**: ontwerp je set in 3D, nagel per nagel, met een richtprijs volgens de prijslijst. Delen kan via een link of als beeld voor een story.
 - **Behandelingen**: de prijslijst waarop je aantikt wat je wil. Het totaal telt mee.
@@ -36,8 +34,7 @@ npm test         # prijzen, ontwerpcodes, talen en contrast
 | Een prijs of een behandeling | `src/config/behandelingen.ts`. Prijslijst, totaal, atelier, bericht en zoekgegevens volgen vanzelf |
 | Adres, uren, telefoon, ondernemingsnummer, betaalwijzen | `src/config/studio.ts` |
 | Teksten | `src/i18n/nl.ts`, `fr.ts` en `en.ts`. Een vergeten vertaling geeft een fout bij `npm run check` |
-| Het vaste beige en zwart van de site | `STUDIOKLEUREN` in `src/config/kleuren.ts` |
-| De achttien lakken en hun sitekleuren | `KLEUREN` in `src/config/kleuren.ts`. Nieuwe kleuren achteraan toevoegen, dan blijven gedeelde links kloppen. De volgorde op de kleurkaart staat apart in `KLEURKAART` |
+| De achttien lakken en hun sitekleuren | `src/config/kleuren.ts`. De site opent in de eerste. `wand` is de achtergrond achter een hand: die moet genoeg verschillen van de lak zelf, en `npm test` kijkt dat na. Nieuwe kleuren achteraan toevoegen, dan blijven gedeelde links kloppen |
 | Volgorde van de voorpagina | `src/paginas/Home.astro` |
 
 ## Nog te bevestigen door de studio

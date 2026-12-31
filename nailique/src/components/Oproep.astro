@@ -42,11 +42,11 @@ const skyline: [Shape, number][] = [['ovaal', 5], ['ballerina', 6.6], ['amandel'
   .op__verf { position: absolute; }
   .op__verf stop { stop-color: #4527b4; }
   .op__verf stop + stop { stop-color: var(--diep); }
-  .op__nagel { width: 100%; height: auto; overflow: visible; transition: translate .7s var(--veer), filter .5s calc(var(--i) * 45ms); translate: 0 8%; --neon: var(--gloed); }
+  .op__nagel { width: 100%; height: auto; overflow: visible; transition: translate .7s var(--veer), filter .5s calc(var(--i) * 45ms); translate: 0 8%; --neon: var(--accent); }
   .op__nagel:nth-of-type(3n + 1) { --neon: #8d6bff; }
   .op__nagel:nth-of-type(3n) { --neon: var(--inkt); }
   .op__vorm { fill: var(--diep); }
-  .op__glans { fill: none; stroke: var(--gloed); stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 17 100; stroke-dashoffset: -57; opacity: .5; transition: opacity .5s; }
+  .op__glans { fill: none; stroke: var(--op-diep); stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 17 100; stroke-dashoffset: -57; opacity: .32; transition: opacity .5s; }
   .op__uv { opacity: 0; transition: opacity .5s calc(var(--i) * 45ms); }
   .op__tip { fill: var(--neon); }
   .op__leds { fill: none; stroke: #8d6bff; stroke-width: 1.15; stroke-linecap: round; }

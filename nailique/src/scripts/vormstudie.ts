@@ -1,4 +1,4 @@
-import { type NailSpec, type RGB, type Shape } from '../lib/gl/renderer'
+import { lineair, type NailSpec, type RGB, type Shape } from '../lib/gl/renderer'
 import { Nagel } from './nagel'
 import { Podium, clamp, type PodiumOpties } from './podium'
 import { rustig } from './thema'
@@ -73,8 +73,7 @@ export class Vormstudie extends Podium {
     const { r, m, nagel } = this
     nagel.stap(dt)
     // de nagel neemt de tekstkleur aan, dus hij steekt altijd af tegen de ondergrond
-    const lin = this.kl.inkt.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as RGB
-    nagel.spec = { ...nagel.spec, a: lin.map((v) => v * 0.93) as RGB }
+    nagel.spec = { ...nagel.spec, a: lineair(this.kl.inkt).map((v) => v * 0.93) as RGB }
     const pose = { x: m.x0, y: m.y, w: m.w, rz: -Math.PI / 2, rx: -0.03, ry: 0.0, arch: 0.62, cuticle: 0.9 }
     r.begin('screen')
     nagel.teken(r, { ...pose, x: pose.x + m.w * 0.1, y: pose.y - m.w * 0.42, z: -60, w: m.w * 1.12, alpha: 0.6, schim: true })

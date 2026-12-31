@@ -22,7 +22,7 @@ const lak = (kleur: string, art: Art = 'effen', tweede = 'wit', afwerking: (type
 
 export const BEGIN: Ontwerp = {
   vorm: 1, lengte: 8, huid: 1,
-  nagels: [lak('stoverij'), lak('waterzooi', 'torens', 'stoverij'), lak('waterzooi', 'bladgoud', 'goud'), lak('stoverij'), lak('stoverij')],
+  nagels: [lak('drietorens', 'effen', 'wit', 'chroom'), lak('kouter', 'torens', 'cuberdon'), lak('kouter', 'azalea', 'azalea'), lak('drietorens', 'effen', 'wit', 'chroom'), lak('drietorens', 'effen', 'wit', 'chroom')],
 }
 
 /* Deelbare code: vorm, lengte, huid en dan vier tekens per nagel (of één keer vier als ze gelijk zijn).

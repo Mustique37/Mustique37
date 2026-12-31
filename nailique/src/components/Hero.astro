@@ -52,7 +52,7 @@ const t = TALEN[taal].hero
 
   @media (max-width: 62rem) {
     /* hier staat de menubalk onderaan, dus de tekst schuift hoger in de vijver */
-    .hero__vast[data-gl='ja'] .hero__kop::before { background: linear-gradient(transparent, color-mix(in srgb, var(--diep) 68%, transparent) 1.1rem); }
+    .hero__vast[data-gl='ja'] .hero__kop::before { background: linear-gradient(transparent, color-mix(in srgb, var(--diep) var(--sluier), transparent) 1.1rem); }
     .hero__hint { bottom: calc(5.6rem + env(safe-area-inset-bottom)); gap: .7rem 1.6rem; }
   }
   @media (min-width: 43.71rem) and (max-width: 62rem) and (max-height: 47rem) { .hero__hint p { display: none; } }
@@ -69,7 +69,7 @@ const t = TALEN[taal].hero
     .hero__a > span:last-child { top: calc(3.1rem + env(safe-area-inset-top) + var(--kop-maat) * .84); }
     .hero__b { font-size: 1em; }
     .hero__lead { top: auto; right: auto; left: var(--marge); width: auto; margin-right: var(--marge); text-align: left; bottom: calc(9.6rem + env(safe-area-inset-bottom)); color: var(--op-diep); font-size: 1.02rem; line-height: 1.36; }
-    .hero__acties { top: auto; left: var(--marge); right: var(--marge); bottom: calc(5.5rem + env(safe-area-inset-bottom)); max-width: none; flex-wrap: nowrap; color: var(--op-diep); --voor: var(--op-diep); --achter: var(--diep); --accent: var(--gloed); --op-accent: var(--op-gloed); }
+    .hero__acties { top: auto; left: var(--marge); right: var(--marge); bottom: calc(5.5rem + env(safe-area-inset-bottom)); max-width: none; flex-wrap: nowrap; color: var(--op-diep); --voor: var(--op-diep); --achter: var(--diep); }
     .hero__acties .knop { flex: 1 1 auto; padding-inline: 1rem 1.3rem; min-height: 3.2rem; font-size: .98rem; }
     .hero__hint { gap: .7rem; }
     /* het platte woordmerk blijft boven de tekst op de waterlijn */

@@ -21,8 +21,8 @@ const nagel = (vorm, x, hoog, breed, voet, kleur) =>
 const teken = (rond, schaal = 1) => {
   const m = (v) => +(v * schaal + 32 * (1 - schaal)).toFixed(2)
   const b = 14 * schaal
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rond}" fill="#e6d7c1"/>`
-    + nagel('amandel', m(8), 29 * schaal, b, m(53), '#74482f') + nagel('stiletto', m(25), 43 * schaal, b, m(53), '#14100d') + nagel('amandel', m(42), 26 * schaal, b, m(53), '#74482f') + '</svg>'
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="${rond}" fill="#6a0f33"/>`
+    + nagel('amandel', m(8), 29 * schaal, b, m(53), '#ff5a4e') + nagel('stiletto', m(25), 43 * schaal, b, m(53), '#fbd3dc') + nagel('amandel', m(42), 26 * schaal, b, m(53), '#ff5a4e') + '</svg>'
 }
 if (!enkel || enkel === 'icoon') {
   writeFileSync(`${uit}favicon.svg`, teken(14))

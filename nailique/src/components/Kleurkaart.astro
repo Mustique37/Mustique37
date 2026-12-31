@@ -1,14 +1,13 @@
 ---
-import { KLEURKAART, STANDAARD } from '../config/kleuren'
+import { KLEUREN } from '../config/kleuren'
 import { TALEN, url, type Taal } from '../i18n'
 interface Props { taal: Taal }
 const { taal } = Astro.props
 const t = TALEN[taal]
-const data = KLEURKAART.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: t.kleuren[k.id][1], afwerking: t.afwerkingen[k.finish] }))
-const [naam, verhaal] = t.kleuren[STANDAARD.id]
+const data = KLEUREN.map((k) => ({ id: k.id, naam: t.kleuren[k.id][0], verhaal: t.kleuren[k.id][1], afwerking: t.afwerkingen[k.finish] }))
 ---
 <section class="rijst" id="kleurkaart" style="--vorige: var(--diep)" aria-labelledby="kk-titel">
-  <div class="rijst__vlak op-licht kk" data-kleurkaart={JSON.stringify(data)}>
+  <div class="rijst__vlak op-inkt kk" data-kleurkaart={JSON.stringify(data)}>
     <div class="binnen kk__kop">
       <h2 id="kk-titel" class="groot gelakt">{t.kleurkaart.titel}</h2>
       <p class="lead">{t.kleurkaart.intro}</p>
@@ -17,8 +16,8 @@ const [naam, verhaal] = t.kleuren[STANDAARD.id]
       <canvas aria-hidden="true"></canvas>
       <div class="kk__naaf">
         <div aria-live="polite" class="kk__tekst">
-          <h3 class="kop" data-naam>{naam}</h3>
-          <p data-verhaal>{verhaal}</p>
+          <h3 class="kop" data-naam>{data[0].naam}</h3>
+          <p data-verhaal>{data[0].verhaal}</p>
         </div>
         <a class="knop" data-naar-atelier href={url('atelier', taal)}>{t.kleurkaart.gebruik}</a>
       </div>
@@ -27,8 +26,8 @@ const [naam, verhaal] = t.kleuren[STANDAARD.id]
       <button type="button" class="kk__pijl" data-stap="-1" aria-label={t.kleurkaart.vorige}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
       <fieldset class="kk__rij">
         <legend class="onzichtbaar">{t.kleurkaart.kies}</legend>
-        {KLEURKAART.map((k, i) => (
-          <label style={`--lak:${k.hex}`} title={data[i].naam}><input type="radio" name="kleur" value={k.id} checked={k === STANDAARD} /><span class="onzichtbaar">{data[i].naam}</span></label>
+        {KLEUREN.map((k, i) => (
+          <label style={`--lak:${k.hex}`} title={data[i].naam}><input type="radio" name="kleur" value={k.id} checked={i === 0} /><span class="onzichtbaar">{data[i].naam}</span></label>
         ))}
       </fieldset>
       <button type="button" class="kk__pijl" data-stap="1" aria-label={t.kleurkaart.volgende}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
@@ -77,7 +76,7 @@ const [naam, verhaal] = t.kleuren[STANDAARD.id]
 
 <script>
   import { Waaier } from '../scripts/waaier'
-  import { kleurId, zetKleur } from '../scripts/thema'
+  import { kleurId, opPalet, zetKleur } from '../scripts/thema'
 
   const vlak = document.querySelector<HTMLElement>('[data-kleurkaart]')!
   const data: { id: string; naam: string; verhaal: string }[] = JSON.parse(vlak.dataset.kleurkaart!)
@@ -99,8 +98,17 @@ const [naam, verhaal] = t.kleuren[STANDAARD.id]
     opKeuze: (i, vast) => { if (i !== nu) toon(i); if (vast) zetKleur(data[i].id) },
   })
   const kies = (i: number) => { toon(i); wiel.naar(i); zetKleur(data[i].id) }
-  knoppen.forEach((k, i) => k.addEventListener('change', () => kies(i)))
+  // click en niet change: onder de lamp kan het staal dat je kiest al aangevinkt staan
+  knoppen.forEach((k, i) => k.addEventListener('click', () => kies(i)))
   vlak.querySelectorAll<HTMLElement>('[data-stap]').forEach((b) => b.addEventListener('click', () => kies((nu + Number(b.dataset.stap) + data.length) % data.length)))
   toon(nu)
   wiel.monteer()
+  // een tik op een toren bovenaan de pagina draait het wiel mee
+  let site = kleurId()
+  opPalet(() => {
+    if (site === kleurId()) return
+    site = kleurId()
+    const i = data.findIndex((d) => d.id === site)
+    if (i !== nu) { toon(i); wiel.naar(i) }
+  })
 </script>

@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { GROEPEN } from '../src/config/behandelingen'
-import { KLEUREN, KLEURKAART, NACHT, STUDIOKLEUREN } from '../src/config/kleuren'
+import { KLEUREN, NACHT } from '../src/config/kleuren'
 import { PADEN, TAALCODES, TALEN, url, type Pagina } from '../src/i18n'
 import { ics } from '../src/lib/agenda'
 import { maakBericht } from '../src/lib/bericht'
-import { contrast } from '../src/lib/contrast'
+import { afstand, contrast } from '../src/lib/contrast'
 import { REGELS, opgekuist, status, totaal, wissel, type Keuze } from '../src/lib/keuze'
+import { willekeurigeLak } from '../src/lib/lak'
 import { BEGIN, TWEEDE, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
 import { rollen } from '../src/lib/tokens'
 
@@ -77,7 +78,7 @@ test('een ontwerp overleeft de deelbare link', () => {
 test('een link van voor de bruine en zwarte lak toont nog altijd hetzelfde ontwerp', () => {
   assert.equal(beschrijf(decodeer('181f20gd0e0d0a1f20gf20g')!, TALEN.nl), 'Amandel, lang. Drie torens chroom, behalve middelvinger: Kouter met torens in Cuberdon, ringvinger: Kouter met bloemen in Azalea')
   // de volgorde waarin kleuren al gedeeld zijn; nieuwe komen erachter
-  assert.deepEqual(KLEUREN.slice(0, 16).map((k) => k.id), ['cuberdon', 'azalea', 'dullegriet', 'patershol', 'mosterd', 'draak', 'waterzooi', 'leie', 'gravensteen', 'boekentoren', 'lamgods', 'werregaren', 'feesten', 'kouter', 'stropken', 'drietorens'])
+  assert.deepEqual(KLEUREN.slice(0, 18).map((k) => k.id), ['cuberdon', 'azalea', 'dullegriet', 'patershol', 'mosterd', 'draak', 'waterzooi', 'leie', 'gravensteen', 'boekentoren', 'lamgods', 'werregaren', 'feesten', 'kouter', 'stropken', 'drietorens', 'stoverij', 'overpoort'])
   assert.deepEqual(TWEEDE.map((k) => k.id), [...KLEUREN.slice(0, 16).map((k) => k.id), 'wit', 'zwart', 'goud', 'zilver', 'stoverij'])
 })
 test('een kapotte link geeft geen half ontwerp', () => {
@@ -141,20 +142,30 @@ test('elke pagina heeft in elke taal een eigen adres', () => {
   for (const a of adressen) assert.match(a, /^\/(?:[a-z-]+\/)*$/)
 })
 
-test('tekst en knoppen zijn leesbaar op beige, in elk van de lakken en onder de lamp', () => {
-  for (const [id, k] of [...KLEUREN.map((l) => [l.id, rollen(l.site)] as const), ['lamp', rollen(NACHT, NACHT)] as const]) {
-    const paren = [['inkt', 'grond'], ['zacht', 'grond'], ['inkt', 'licht'], ['zacht', 'licht'], ['op-diep', 'diep'], ['zacht-diep', 'diep'], ['op-accent', 'accent'], ['op-gloed', 'gloed']] as const
+test('tekst is leesbaar in elk van de achttien lakken en onder de lamp', () => {
+  assert.equal(KLEUREN.length, 18)
+  for (const { id, site } of [...KLEUREN, { id: 'lamp', site: NACHT }]) {
+    const k = rollen(site)
+    const paren = [['inkt', 'grond'], ['zacht', 'grond'], ['inkt', 'wand'], ['zacht', 'wand'], ['op-diep', 'diep'], ['zacht-diep', 'diep'], ['zacht-inkt', 'inkt'], ['op-accent', 'accent'], ['op-accent-inkt', 'accent-inkt']] as const
     for (const [voor, achter] of paren) assert.ok(contrast(k[voor], k[achter]) >= 4.5, `${id}: ${voor} op ${achter} is ${contrast(k[voor], k[achter]).toFixed(2)}`)
-    for (const [vlak, achter] of [['accent', 'grond'], ['accent', 'licht'], ['gloed', 'diep']] as const) assert.ok(contrast(k[vlak], k[achter]) >= 3, `${id}: ${vlak} op ${achter} is ${contrast(k[vlak], k[achter]).toFixed(2)}`)
+    assert.ok(contrast(k.accent, k.grond) >= 3, `${id}: accent op grond`)
+    assert.ok(afstand(k['accent-inkt'], k.inkt) >= 0.13, `${id}: knop valt weg op een licht vlak`)
   }
 })
-test('elke lak staat precies één keer op de kleurkaart', () => {
-  assert.deepEqual(KLEURKAART.map((k) => k.id).sort(), KLEUREN.map((k) => k.id).sort())
+test('elke lak geeft de site een eigen achtergrond', () => {
+  for (const p of KLEUREN) for (const q of KLEUREN) if (p !== q) assert.ok(afstand(p.site.grond, q.site.grond) >= 0.035, `${p.id} lijkt te hard op ${q.id}`)
 })
-test('een andere lak verandert nooit het beige of de zwarte letters', () => {
-  for (const { id, site } of KLEUREN) {
-    const { grond, licht, inkt, zacht } = rollen(site)
-    assert.deepEqual({ grond, licht, inkt, zacht }, STUDIOKLEUREN, id)
+test('nagels komen los van de wand, ook als de site dezelfde lak draagt', () => {
+  for (const { id, hex, site } of KLEUREN) assert.ok(afstand(hex, site.wand) >= 0.13, `${id}: ${afstand(hex, site.wand).toFixed(3)}`)
+})
+test('een nieuwe toren valt op tegen de site, en geeft ze bij een tik een andere kleur', () => {
+  for (const site of KLEUREN) {
+    const lakken = Array.from({ length: 300 }, () => willekeurigeLak(site).lak)
+    assert.ok(new Set(lakken).size >= 8, `${site.id}: maar ${new Set(lakken).size} lakken`)
+    for (const lak of lakken) {
+      assert.ok(afstand(lak.hex, site.site.grond) >= 0.16, `${lak.id} valt weg op ${site.id}`)
+      assert.ok(afstand(lak.site.grond, site.site.grond) >= 0.1, `van ${site.id} naar ${lak.id} zie je amper`)
+    }
   }
 })
 

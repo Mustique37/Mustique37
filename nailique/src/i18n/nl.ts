@@ -45,13 +45,13 @@ export const nl = {
     lead: 'Nagelstudio bij mij thuis in Gent. BIAB, gelverlenging, pedicure en nail art.',
     boek: 'Maak een afspraak',
     ontwerp: 'Ontwerp je set',
-    hint: 'En geen twee dezelfde. Tik op een toren voor een nieuw ontwerp.',
+    hint: 'En geen twee dezelfde. Tik op een toren en de hele site kleurt mee.',
     alles: 'Lak ze alle tien opnieuw',
   },
 
   kleurkaart: {
     titel: 'De kleurkaart van Gent',
-    intro: 'Achttien lakken, genoemd naar plekken, smaken en koppigheid uit de stad. Draai aan het wiel, de site lakt mee.',
+    intro: 'Achttien lakken, genoemd naar plekken, smaken en koppigheid uit de stad. Draai aan het wiel, de hele site lakt mee.',
     vorige: 'Vorige kleur', volgende: 'Volgende kleur', kies: 'Kies een kleur', gebruik: 'Probeer in het atelier',
   },
   kleuren: {

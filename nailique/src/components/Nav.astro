@@ -13,7 +13,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
     {talen.map((l) => <li><a href={l.doel} hreflang={l.locale} lang={l.locale} aria-current={l.nu ? 'true' : undefined}>{l.code.toUpperCase()}<span class="onzichtbaar"> {l.naam}</span></a></li>)}
   </ul>
 </nav>
-<header class="nav op-licht" data-nav={pagina}>
+<header class="nav op-inkt" data-nav={pagina}>
   <a class="nav__merk" href={url('home', taal)} aria-label={`Nailique, ${t.nav.home}`}><Woordmerk class="nav__logo" /></a>
   <nav class="nav__lijst" aria-label={t.nav.hoofd}>
     <ul>
@@ -32,7 +32,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
   <a class="nav__tip" href={url('afspraak', taal)} aria-current={pagina === 'afspraak' ? 'page' : undefined}><span>{t.nav.afspraak}</span></a>
 </header>
 
-<dialog class="blad op-licht" data-menu aria-label={t.nav.hoofd}>
+<dialog class="blad op-inkt" data-menu aria-label={t.nav.hoofd}>
   <ul class="talen talen--blad" aria-label={t.nav.taal}>
     {talen.map((l) => <li><a href={l.doel} hreflang={l.locale} lang={l.locale} aria-current={l.nu ? 'true' : undefined}>{l.naam}</a></li>)}
   </ul>
@@ -50,7 +50,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
     position: fixed; z-index: 60; top: 1.1rem; left: var(--marge); right: var(--marge); height: 3.9rem;
     display: flex; align-items: center; gap: clamp(1rem, 2.2vw, 2.4rem);
     border-radius: 1.15rem 4rem 4rem 1.15rem / 50%;
-    box-shadow: 0 1.2rem 3rem -1.4rem color-mix(in srgb, var(--inkt) 60%, transparent), 0 0 0 1px color-mix(in srgb, var(--inkt) 12%, transparent);
+    box-shadow: 0 1.2rem 3rem -1.4rem color-mix(in srgb, var(--diep) 75%, transparent), 0 0 0 1px color-mix(in srgb, var(--grond) 14%, transparent);
     padding-left: 1.5rem;
   }
   .nav__merk { display: block; --nagel-1: var(--accent); --nagel-3: var(--accent); transition: opacity .4s, translate .5s var(--uit); }
@@ -76,7 +76,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
   .nav__tip {
     position: relative; align-self: stretch; display: flex; align-items: center; padding: 0 2.7rem 0 3.1rem;
     background: var(--accent); color: var(--op-accent); font-weight: 650; text-decoration: none;
-    border-radius: 0 4rem 4rem 0 / 50%; transition: padding .5s var(--veer);
+    border-radius: 0 4rem 4rem 0 / 50%; box-shadow: inset 0 0 0 2px var(--rand-inkt); transition: padding .5s var(--veer);
   }
   /* de glimlachlijn van een French manicure */
   .nav__tip::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 1.5rem; background: var(--achter); border-radius: 0 100% 100% 0 / 50%; }
@@ -84,10 +84,10 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
   .nav__menu { display: none; min-height: 2.75rem; font-weight: 600; }
 
   .lamp { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; transition: background-color .3s, color .3s; }
-  .lamp:hover { background: color-mix(in srgb, var(--voor) 10%, transparent); }
+  .lamp:hover { background: color-mix(in srgb, var(--voor) 14%, transparent); }
   .lamp__leds { opacity: .5; transition: opacity .3s; }
   .lamp[aria-pressed='true'] { background: var(--diep); color: var(--op-diep); }
-  .lamp[aria-pressed='true'] .lamp__leds { opacity: 1; fill: var(--gloed); }
+  .lamp[aria-pressed='true'] .lamp__leds { opacity: 1; fill: var(--accent); }
   .lamp__tijd { position: absolute; top: 100%; margin-top: .35rem; padding: .1rem .55rem; border-radius: 1rem; background: var(--diep); color: var(--op-diep); font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
   .lamp__tijd:empty { display: none; }
 
@@ -96,7 +96,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
 
   .blad { position: fixed; inset: auto 0 0 0; width: 100%; max-width: none; height: min(92dvh, 46rem); max-height: none; margin: 0; border: 0; padding: clamp(2.6rem, 8vh, 4.4rem) var(--marge) calc(1.4rem + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0 / 7.5rem 7.5rem 0 0; }
   .blad[open] { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1.5rem; animation: blad .6s var(--uit); }
-  .blad::backdrop { background: color-mix(in srgb, var(--diep) 78%, transparent); }
+  .blad::backdrop { background: color-mix(in srgb, var(--diep) 72%, transparent); }
   @keyframes blad { from { transform: translateY(100%); } }
   .blad__lijst { display: grid; gap: .2rem; text-align: center; }
   .blad__lijst a { display: block; padding: .3rem; font-size: clamp(2.6rem, 12.5vw, 4rem); text-decoration: none; }
@@ -121,7 +121,7 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
 </style>
 
 <script>
-  import { lampAan, zetLamp } from '../scripts/thema'
+  import { lampAan, opPalet, zetLamp } from '../scripts/thema'
 
   const blad = document.querySelector<HTMLDialogElement>('[data-menu]')!
   document.querySelector('[data-menu-open]')!.addEventListener('click', () => blad.showModal())
@@ -146,9 +146,9 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
   const zet = (aan: boolean) => {
     clearInterval(tik)
     tijd.textContent = ''
-    zetLamp(aan)
     knop.setAttribute('aria-pressed', String(aan))
     knop.title = tekst.textContent = (aan ? knop.dataset.uit : knop.dataset.aan)!
+    zetLamp(aan)
     if (!aan) return
     let over = 60
     tijd.textContent = '60'
@@ -162,4 +162,6 @@ const talen = TAALCODES.map((c) => ({ code: c, naam: TALEN[c].naam, locale: TALE
     }, 1000)
   }
   knop.addEventListener('click', () => zet(!lampAan()))
+  // wie een kleur kiest terwijl de lamp brandt, zet ze uit
+  opPalet(() => { if (!lampAan() && knop.getAttribute('aria-pressed') === 'true') zet(false) })
 </script>

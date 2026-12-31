@@ -1,4 +1,4 @@
-import { NailRenderer, hexToLinear, hexToRGB, type ProgrammaNaam, type RGB } from '../lib/gl/renderer'
+import { NailRenderer, hexToRGB, lineair, type ProgrammaNaam, type RGB } from '../lib/gl/renderer'
 import { lampAan, opPalet, palet, rustig } from './thema'
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -7,7 +7,7 @@ export const glad = (t: number) => t * t * (3 - 2 * t)
 export const veer = (t: number) => 1 + 2.1 * (t - 1) ** 3 + 1.1 * (t - 1) ** 2
 export const naar = (dt: number, tempo: number) => 1 - Math.exp(-dt * tempo)
 
-const TINTEN = ['grond', 'licht', 'diep', 'inkt', 'accent'] as const
+const TINTEN = ['grond', 'diep', 'inkt', 'accent', 'wand'] as const
 type Palet = Record<(typeof TINTEN)[number], RGB>
 type Tinten = Record<(typeof TINTEN)[number], string>
 const alsRGB = (p: Tinten) => Object.fromEntries(TINTEN.map((t) => [t, hexToRGB(p[t])])) as Palet
@@ -196,8 +196,7 @@ export abstract class Podium {
 
   /** Het studiolicht neemt de kleur van de omgeving aan. */
   protected licht() {
-    const lin = (c: RGB) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as RGB
-    const g = lin(this.kl.grond), d = lin(this.kl.diep)
+    const g = lineair(this.kl.grond), d = lineair(this.kl.diep)
     this.r.sky = g.map((v) => v * 0.95 + 0.02) as RGB
     this.r.floor = d.map((v) => v * 0.6) as RGB
   }
@@ -232,5 +231,3 @@ export abstract class Podium {
     this.licht()
   }
 }
-
-export { hexToLinear }

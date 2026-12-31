@@ -45,13 +45,13 @@ export const en: Teksten = {
     lead: 'A nail studio at my home in Ghent. BIAB, gel extensions, pedicures and nail art.',
     boek: 'Book an appointment',
     ontwerp: 'Design your set',
-    hint: 'And no two alike. Tap a tower to give it a new design.',
+    hint: 'And no two alike. Tap a tower and the whole site takes its colour.',
     alles: 'Repaint all ten',
   },
 
   kleurkaart: {
     titel: 'The Ghent colour chart',
-    intro: 'Eighteen polishes named after the city’s places, flavours and stubborn streak. Turn the wheel and the site gets a fresh coat.',
+    intro: 'Eighteen polishes named after the city’s places, flavours and stubborn streak. Turn the wheel and the whole site gets a fresh coat.',
     vorige: 'Previous colour', volgende: 'Next colour', kies: 'Choose a colour', gebruik: 'Try it in the atelier',
   },
   kleuren: {

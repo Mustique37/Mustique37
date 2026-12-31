@@ -32,7 +32,7 @@ const uit: Record<string, () => string> = {}
 
 /* Staalkaarten: rechtopstaande nagels naast elkaar, als sprite. */
 const rij = (specs: NailSpec[], b = 64, h = 128) => () => {
-  omgeving('#F6EBDD', '#CDB595')
+  omgeving('#F6D9DF', '#D9A5B2')
   return beeld(b * specs.length, h, 2, () =>
     specs.forEach((s, i) => {
       const w = b * 0.375
@@ -40,38 +40,37 @@ const rij = (specs: NailSpec[], b = 64, h = 128) => () => {
     }))
 }
 uit['stalen-lak'] = rij(KLEUREN.map((k) => S({ a: k.hex, finish: 'glans', len: 4.7 })))
-uit['stalen-afwerking'] = rij(FINISHES.map((f) => S({ a: '#9A5F38', finish: f, len: 4.7 })))
+uit['stalen-afwerking'] = rij(FINISHES.map((f) => S({ a: '#C4265E', finish: f, len: 4.7 })))
 uit['stalen-art'] = rij(ARTS.map((a) => {
   const paar: Partial<Record<(typeof ARTS)[number], [string, string]>> = {
-    effen: ['#5E3420', '#ffffff'], bladgoud: ['#171210', '#EFBF4A'], chroomlijn: ['#EBCFB6', '#E8E8EE'], schildpad: ['#C9781E', '#4A1D08'],
-    azalea: ['#F6EADB', '#8A5632'], druppels: ['#EBCFB6', '#ffffff'], aura: ['#F3DEC8', '#8C4A24'], ombre: ['#EBCFB6', '#5E3420'], marmer: ['#F6EFE6', '#5E3420'],
-    french: ['#F0C6B8', '#ffffff'], microfrench: ['#F0C6B8', '#171210'], golven: ['#F6EADB', '#171210'], steentjes: ['#171210', '#ffffff'],
+    effen: ['#CF1B1F', '#ffffff'], bladgoud: ['#8E0F1B', '#EFBF4A'], chroomlijn: ['#F3BFCB', '#E8E8EE'], schildpad: ['#C9781E', '#4A1D08'],
+    azalea: ['#F6E1DD', '#EE5A93'], druppels: ['#F3BFCB', '#ffffff'], aura: ['#F8DCE2', '#E0316F'], ombre: ['#F6D5D3', '#C2185B'], marmer: ['#F4ECEA', '#7E123E'],
+    french: ['#F0C4BF', '#ffffff'], microfrench: ['#F0C4BF', '#CF1B1F'], golven: ['#F4E6E2', '#C81E1E'], steentjes: ['#7E123E', '#ffffff'],
   }
-  const [a1, b1] = paar[a] ?? ['#EBCFB6', '#5E3420']
+  const [a1, b1] = paar[a] ?? ['#F3BFCB', '#7E123E']
   return S({ a: a1, b: b1, art: a, len: 4.7, shape: a === 'trapgevel' || a === 'french' ? 'squoval' : 'amandel', seed: a === 'aura' ? 0.4 : 0.34 })
 }))
 
 /* De kaart: liggende nagels die tonen wat de behandeling doet. */
 type Laag = [NailSpec, Partial<NailPose>?]
 const liggend = (lagen: Laag[], len = 6.4, b = 300, h = 120, w = 42, dpr = 2.4) => () => {
-  omgeving('#E9D5BB', '#7A5A42')
+  omgeving('#E9A9BA', '#7E3450')
   return beeld(b, h, dpr, () => {
     const x = (b - len * w) / 2
     for (const [s, p] of lagen) r.draw(s, { x, y: h / 2, w, rz: -Math.PI / 2, arch: 0.55, tilt: [0, 0.1], ...p })
   })
 }
-const NATUUR = '#EDB9A9', NUDE = '#E8BBA8', ROZE = '#F0C6B8'
-const BRUIN = '#5E3420', KARAMEL = '#A9683A', ZWART = '#171210', CREME = '#F6EADB', CHAMPAGNE = '#E6BE94'
+const NATUUR = '#EDB9A9', NUDE = '#E8BBA8', ROZE = '#F0C4BF'
 const eigen = (len: number, shape: NailSpec['shape'] = 'ovaal') => S({ a: NATUUR, b: '#FBEFE8', art: 'french', len, shape, seed: 0.3 })
 uit['kaart-manicure'] = liggend([[eigen(4.6)]])
-uit['kaart-biab'] = liggend([[eigen(5.2, 'squoval')], [S({ a: BRUIN, len: 5.2, shape: 'squoval', seed: 0.42 }), { veeg: 0.62 }]])
-uit['kaart-gel'] = liggend([[S({ a: CHAMPAGNE, len: 6.7, shape: 'stiletto', finish: 'chroom' })]], 6.7)
-uit['kaart-extras'] = liggend([[S({ a: CREME, b: '#8A5632', len: 6, art: 'azalea', seed: 0.21 })]])
-uit['kaart-verwijderen'] = liggend([[eigen(5.4, 'ballerina')], [S({ a: KARAMEL, len: 5.4, shape: 'ballerina', finish: 'glitter', seed: 0.9 }), { veeg: 0.36 }]])
+uit['kaart-biab'] = liggend([[eigen(5.2, 'squoval')], [S({ a: '#CF1B1F', len: 5.2, shape: 'squoval', seed: 0.42 }), { veeg: 0.62 }]])
+uit['kaart-gel'] = liggend([[S({ a: '#F4C7D0', len: 6.7, shape: 'stiletto', finish: 'chroom' })]], 6.7)
+uit['kaart-extras'] = liggend([[S({ a: '#F7DDE0', b: '#EE3F83', len: 6, art: 'azalea', seed: 0.21 })]])
+uit['kaart-verwijderen'] = liggend([[eigen(5.4, 'ballerina')], [S({ a: '#E0337A', len: 5.4, shape: 'ballerina', finish: 'glitter', seed: 0.9 }), { veeg: 0.36 }]])
 /* Vijf teennagels, van groot naar klein, zoals ze naast elkaar zitten. */
 type Lak = Partial<NailSpec> & { a: string | RGB; b?: string | RGB }
 const tenen = (lak: Lak, b = 300, h = 120, pose: Partial<NailPose> = {}, onder?: Lak) => () => {
-  omgeving('#E9D5BB', '#7A5A42')
+  omgeving('#E9A9BA', '#7E3450')
   const k = b / 300
   return beeld(b, h, 2.4, () => {
     let x = 24 * k
@@ -84,7 +83,7 @@ const tenen = (lak: Lak, b = 300, h = 120, pose: Partial<NailPose> = {}, onder?:
     }
   })
 }
-uit['kaart-pedicure'] = tenen({ a: KARAMEL })
+uit['kaart-pedicure'] = tenen({ a: '#7E123E' })
 
 /* Eén klein beeld per regel van de prijslijst. */
 const vinger = (deel: Partial<NailSpec> & { a: string | RGB; b?: string | RGB }, extra: Laag[] = []) => {
@@ -93,46 +92,46 @@ const vinger = (deel: Partial<NailSpec> & { a: string | RGB; b?: string | RGB },
 }
 uit['regel-manicure'] = vinger({ a: NATUUR, b: '#FBEFE8', art: 'french', len: 3.9 })
 uit['regel-biab-nude'] = vinger({ a: NUDE, len: 4.4 })
-uit['regel-biab-color'] = vinger({ a: BRUIN, len: 4.4 })
+uit['regel-biab-color'] = vinger({ a: '#CF1B1F', len: 4.4 })
 uit['regel-biab-french'] = vinger({ a: ROZE, b: '#ffffff', art: 'french', len: 4.4, shape: 'squoval' })
 uit['regel-gel-nude'] = vinger({ a: NUDE, len: 6.3, shape: 'amandel' })
-uit['regel-gel-color'] = vinger({ a: ZWART, len: 6.3, shape: 'stiletto' })
+uit['regel-gel-color'] = vinger({ a: '#7E123E', len: 6.3, shape: 'stiletto' })
 uit['regel-gel-french'] = vinger({ a: ROZE, b: '#ffffff', art: 'french', len: 6.3, shape: 'ballerina' })
-uit['regel-x-french'] = vinger({ a: ROZE, b: BRUIN, art: 'microfrench', len: 5.2, shape: 'amandel' })
-uit['regel-x-chrome'] = vinger({ a: CHAMPAGNE, finish: 'chroom', len: 5.2, shape: 'amandel' })
-uit['regel-x-babyboom'] = vinger({ a: '#EDB9A6', b: '#ffffff', art: 'ombre', len: 5.2, shape: 'amandel' })
-uit['regel-x-simpel'] = vinger({ a: ROZE, b: BRUIN, art: 'stippen', len: 5.2, shape: 'amandel' })
-uit['regel-x-uitgebreid'] = vinger({ a: CREME, b: '#8A5632', art: 'azalea', len: 5.2, shape: 'amandel', seed: 0.21 })
+uit['regel-x-french'] = vinger({ a: ROZE, b: '#CF1B1F', art: 'microfrench', len: 5.2, shape: 'amandel' })
+uit['regel-x-chrome'] = vinger({ a: '#F3C4CE', finish: 'chroom', len: 5.2, shape: 'amandel' })
+uit['regel-x-babyboom'] = vinger({ a: '#F0B9B4', b: '#ffffff', art: 'ombre', len: 5.2, shape: 'amandel' })
+uit['regel-x-simpel'] = vinger({ a: ROZE, b: '#7E123E', art: 'stippen', len: 5.2, shape: 'amandel' })
+uit['regel-x-uitgebreid'] = vinger({ a: '#F7DDE0', b: '#EE3F83', art: 'azalea', len: 5.2, shape: 'amandel', seed: 0.21 })
 /* Bijwerking: de lak schoof mee naar voren, en bij de riem piept de eigen nagel. */
 const uitgegroeid = (over: number, deel: Partial<NailSpec> & { a: string | RGB; b?: string | RGB }) => {
   const s = S({ len: 5, ...deel })
   return liggend([[eigen(s.len, s.shape)], [s, { veeg: -(over + 0.18) / s.len }]], s.len, 150, 56, 21, 2.4)
 }
-uit['regel-bij-eigen'] = uitgegroeid(0.55, { a: BRUIN, shape: 'ovaal' })
-uit['regel-bij-ander'] = uitgegroeid(0.95, { a: ZWART, shape: 'squoval' })
-uit['regel-verwijderen'] = vinger({ a: KARAMEL, finish: 'glitter', len: 5, shape: 'ballerina', seed: 0.9 }, [[eigen(5, 'ballerina')]])
+uit['regel-bij-eigen'] = uitgegroeid(0.55, { a: '#CF1B1F', shape: 'ovaal' })
+uit['regel-bij-ander'] = uitgegroeid(0.95, { a: '#3549C8', shape: 'squoval' })
+uit['regel-verwijderen'] = vinger({ a: '#E0337A', finish: 'glitter', len: 5, shape: 'ballerina', seed: 0.9 }, [[eigen(5, 'ballerina')]])
 uit['regel-voet-soft'] = tenen({ a: NATUUR }, 150, 64)
-uit['regel-voet-color'] = tenen({ a: KARAMEL }, 150, 64)
-uit['regel-voet-naturel'] = tenen({ a: '#F0C9AE', finish: 'jelly' }, 150, 64)
+uit['regel-voet-color'] = tenen({ a: '#E8354A' }, 150, 64)
+uit['regel-voet-naturel'] = tenen({ a: '#F3C9BC', finish: 'jelly' }, 150, 64)
 uit['regel-voet-french'] = tenen({ a: ROZE, b: '#ffffff', art: 'french' }, 150, 64)
-uit['regel-voet-chrome'] = tenen({ a: CHAMPAGNE, finish: 'chroom' }, 150, 64)
-uit['regel-voet-af'] = tenen({ a: '#8A4F2C' }, 150, 64, { veeg: 0.45 }, { a: NATUUR })
+uit['regel-voet-chrome'] = tenen({ a: '#D9DBE4', finish: 'chroom' }, 150, 64)
+uit['regel-voet-af'] = tenen({ a: '#7E123E' }, 150, 64, { veeg: 0.45 }, { a: NATUUR })
 /* Een vijl is ook maar een lange nagel met korrel. */
 uit['regel-eelt'] = liggend([[S({ a: '#C99B7E', finish: 'glitter', shape: 'ovaal', len: 9.4, seed: 0.4 }), { arch: 0.12 }]], 9.4, 150, 56, 13.5, 2.4)
 
 /* Zes gewoontes op de verzorgingspagina. */
 const tip = (lagen: Laag[], len = 5.4) => liggend(lagen, len, 400, 150, Math.min(56, 372 / len), 2)
-uit['tip-dag'] = tip([[eigen(5.4)], [S({ a: BRUIN, len: 5.4, shape: 'ovaal', seed: 0.6 }), { veeg: 0.78 }]])
+uit['tip-dag'] = tip([[eigen(5.4)], [S({ a: '#CF1B1F', len: 5.4, shape: 'ovaal', seed: 0.6 }), { veeg: 0.78 }]])
 uit['tip-olie'] = tip([[S({ a: '#E8A23C', len: 5.6, finish: 'jelly', seed: 0.44 })]], 5.6)
-uit['tip-handschoen'] = tip([[S({ a: ZWART, finish: 'mat', len: 5.4, shape: 'squoval' })], [S({ a: ZWART, len: 5.4, shape: 'squoval', seed: 0.42 }), { veeg: 0.5 }]])
+uit['tip-handschoen'] = tip([[S({ a: '#7E123E', finish: 'mat', len: 5.4, shape: 'squoval' })], [S({ a: '#7E123E', len: 5.4, shape: 'squoval', seed: 0.42 }), { veeg: 0.5 }]])
 uit['tip-gereedschap'] = tip([[S({ a: '#D9DBE4', finish: 'chroom', shape: 'stiletto', len: 6.8 })]], 6.8)
-uit['tip-peuteren'] = tip([[eigen(5.4, 'ballerina')], [S({ a: '#C08457', len: 5.4, shape: 'ballerina', seed: 0.9 }), { veeg: 0.36 }]])
+uit['tip-peuteren'] = tip([[eigen(5.4, 'ballerina')], [S({ a: '#EE5A93', len: 5.4, shape: 'ballerina', seed: 0.9 }), { veeg: 0.36 }]])
 uit['tip-vijl'] = tip([[S({ a: '#C99B7E', finish: 'glitter', shape: 'ovaal', len: 9.4, seed: 0.4 }), { arch: 0.12 }]], 9.4)
 
 /* Eén losse nagel: vaste versie van de staal naast de prijslijst, en de gebroken nagel op de 404-pagina. */
 uit['los-nagel'] = () => {
-  const b = 260, h = 530, s = S({ a: BRUIN, len: 4.9, seed: 0.7 })
-  omgeving('#E9D5BB', '#7A5A42')
+  const b = 260, h = 530, s = S({ a: '#CF1B1F', len: 4.9, seed: 0.7 })
+  omgeving('#6A0F33', '#3A0519')
   return beeld(b, h, 1.5, () => r.draw(s, { x: b / 2, y: h * 0.03, w: Math.min(b * 0.4, (h * 0.94) / s.len) }))
 }
 

@@ -4,7 +4,7 @@ import ZonderJs from '../components/ZonderJs.astro'
 import stalenAfwerking from '../assets/beelden/stalen-afwerking.webp'
 import stalenArt from '../assets/beelden/stalen-art.webp'
 import stalenLak from '../assets/beelden/stalen-lak.webp'
-import { KLEUREN, KLEURKAART } from '../config/kleuren'
+import { KLEUREN } from '../config/kleuren'
 import { TALEN, url, vul, type Taal } from '../i18n'
 import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
 import { HUID, LENGTES, TWEEDE, tweedeNaam } from '../lib/ontwerp'
@@ -15,8 +15,7 @@ const alles = TALEN[taal]
 const t = alles.atelier
 const tabs = ['kleur', 'art', 'vorm'] as const
 // de waarde van elke knop is de plaats in de deelbare code, los van de volgorde op het scherm
-const stalen = KLEURKAART.map((k) => ({ i: KLEUREN.indexOf(k), naam: alles.kleuren[k.id][0] }))
-const rang = ['wit', 'zwart', 'goud', 'zilver', ...KLEURKAART.map((k) => k.id)]
+const rang = ['wit', 'zwart', 'goud', 'zilver', ...KLEUREN.map((k) => k.id)]
 const stippen = TWEEDE.map((k, i) => ({ ...k, i })).sort((a, b) => rang.indexOf(a.id) - rang.indexOf(b.id))
 const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, ballerina: 6, stiletto: 6.6 }
 ---
@@ -32,7 +31,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
       <div class="at__zonder"><ZonderJs taal={taal} /></div>
     </div>
 
-    <form class="at__paneel op-licht" autocomplete="off">
+    <form class="at__paneel op-inkt" autocomplete="off">
       <fieldset class="at__welke">
         <legend class="onzichtbaar">{t.welke}</legend>
         <label class="at__alle"><input type="radio" name="welke" value="-1" checked /><span>{t.alle}</span></label>
@@ -47,7 +46,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
         <fieldset data-deel="kleur" data-actief>
           <legend>{t.kleur} <b data-nu="kleur"></b></legend>
           <div class="stalen">
-            {stalen.map(({ i, naam }) => <label class="staal" style={`--i:${i};--n:${KLEUREN.length};--vel:url(${stalenLak.src})`} title={naam}><input type="radio" name="kleur" value={i} /><span class="onzichtbaar">{naam}</span></label>)}
+            {KLEUREN.map((k, i) => <label class="staal" style={`--i:${i};--n:${KLEUREN.length};--vel:url(${stalenLak.src})`} title={alles.kleuren[k.id][0]}><input type="radio" name="kleur" value={i} /><span class="onzichtbaar">{alles.kleuren[k.id][0]}</span></label>)}
           </div>
         </fieldset>
         <fieldset data-deel="kleur" data-actief>
@@ -102,12 +101,8 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
 
 <style>
   .at { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(28rem, 1fr); height: 100svh; min-height: 43rem; }
-  /* een lichtvlek op de wand houdt nagels en achtergrond uit elkaar, ook als ze dezelfde kleur hebben */
-  /* de gloed blijft uit de buurt van de tekst linksboven, anders zakt het contrast bij een paar lakken */
-  .at__toneel { --lijn: 83.5%; --vlek: 36% 46% at 62% 45%; --wit: color-mix(in oklab, var(--licht), #fff 30%); overflow: clip; background:
-    linear-gradient(transparent var(--lijn), var(--diep) calc(var(--lijn) + 1px)),
-    radial-gradient(var(--vlek), var(--wit), color-mix(in oklab, var(--grond), var(--wit) 55%) 42%, color-mix(in oklab, var(--grond), var(--wit) 14%) 78%, transparent 100%),
-    var(--grond); }
+  /* de site draagt de lak die je kiest: op een eigen wand komen de nagels los van de achtergrond */
+  .at__toneel { --lijn: 83.5%; overflow: clip; background: linear-gradient(transparent var(--lijn), var(--diep) calc(var(--lijn) + 1px)), var(--wand); }
   /* valt de 3D weg, dan telt haar waterlijn niet meer: de uitleg moet op de lak staan */
   .at__toneel[data-gl='nee'] { --lijn: 83.5% !important; }
   .at__kop { position: absolute; z-index: 1; left: var(--marge); top: 7rem; max-width: clamp(10.5rem, 17vw, 15rem); pointer-events: none; }
@@ -209,7 +204,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   }
   @media (max-width: 62rem) {
     .at { display: block; height: auto; min-height: 0; }
-    .at__toneel { --vlek: 44% 46% at 63% 54%; position: sticky; top: 0; height: 52svh; min-height: 20rem; }
+    .at__toneel { position: sticky; top: 0; height: 52svh; min-height: 20rem; }
     .at__kop { left: 1.1rem; top: 1rem; max-width: 6.8rem; }
     .at__kop h1 { font-size: 2.1rem; }
     .at__kop p { font-size: .9rem; line-height: 1.3; margin-top: .4rem; }
@@ -255,6 +250,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, TWEEDE, WIT, type Lak, type Ontwerp } from '../lib/ontwerp'
   import { omtrek } from '../lib/vorm'
   import { bewaarStory } from '../scripts/story'
+  import { kleurId, rustig, zetKleur } from '../scripts/thema'
 
   const huis = document.querySelector<HTMLElement>('[data-atelier]')!
   const t = TALEN[huis.dataset.taal as Taal]
@@ -286,13 +282,19 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
 
   let o: Ontwerp = uitAdres() ?? bewaard() ?? kopie(BEGIN)
   let welke = -1
-  const vorige: string[] = []
+  /** Om terug te kunnen: het ontwerp en de lak die de site toen droeg. */
+  const vorige: { code: string; site: string }[] = []
   const scene = new Atelier(doek, o, { opTik: (i) => kiesNagel(i === welke ? -1 : i) })
 
   const radios = (naam: string, waarde: number) => vorm.querySelectorAll<HTMLInputElement>(`input[name="${naam}"]`).forEach((r) => { r.checked = +r.value === waarde })
+  /** Op een smal scherm schuift elke rij tot het gekozen staal in beeld staat. */
+  const naarKeuze = (behavior: ScrollBehavior) => vorm.querySelectorAll('.stalen, .stippen').forEach((rij) => {
+    const r = rij.getBoundingClientRect(), g = rij.querySelector(':checked')?.parentElement?.getBoundingClientRect()
+    if (g && (g.left < r.left || g.right > r.right)) rij.scrollBy({ left: g.left + g.width / 2 - r.left - r.width / 2, behavior })
+  })
   const nu = (naam: string, tekst: string) => { $(`[data-nu="${naam}"]`).textContent = tekst }
 
-  function toon() {
+  function toon(gang: ScrollBehavior = rustig() ? 'instant' : 'smooth') {
     const lak = welke < 0 ? hoofdlak(o) : o.nagels[welke]
     radios('welke', welke)
     radios('kleur', lak.kleur); radios('afwerking', lak.afwerking); radios('art', lak.art); radios('tweede', lak.tweede)
@@ -317,16 +319,19 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     $<HTMLButtonElement>('[data-doe="terug"]').disabled = !vorige.length
     history.replaceState(null, '', `#set=${code}`)
     try { localStorage.setItem(SLEUTEL, code) } catch { /* privémodus */ }
+    naarKeuze(gang)
   }
   function wijzig(nieuw: Ontwerp) {
-    const oud = codeer(o)
-    if (oud === codeer(nieuw)) return
-    vorige.push(oud)
+    const code = codeer(o)
+    if (code === codeer(nieuw)) return
+    vorige.push({ code, site: kleurId() })
     if (vorige.length > 60) vorige.shift()
     o = nieuw
     scene.toon(o)
     toon()
   }
+  /** De hele site neemt de gekozen lak over. */
+  const lakSite = (kleur: number) => zetKleur(KLEUREN[kleur].id)
   function kiesNagel(i: number) {
     welke = i
     scene.zoom(i)
@@ -334,18 +339,27 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   }
 
   vorm.addEventListener('submit', (e) => e.preventDefault())
-  vorm.addEventListener('input', (e) => {
-    const el = e.target as HTMLInputElement
+  function kies(el: HTMLInputElement) {
     const v = +el.value
-    if (el.name === 'welke') return kiesNagel(v)
+    if (el.name === 'welke') return v === welke ? undefined : kiesNagel(v)
     const n = kopie(o)
     if (el.name === 'vorm' || el.name === 'huid' || el.name === 'lengte') n[el.name] = v
-    else n.nagels.forEach((lak, i) => { if (welke < 0 || i === welke) lak[el.name as keyof Lak] = v })
+    else n.nagels.forEach((lak, i) => {
+      if (welke >= 0 && i !== welke) return
+      lak[el.name as keyof Lak] = v
+      // nail art in de kleur van de lak zelf zou je niet zien
+      if (el.name === 'kleur' && metTweede(lak.art) && TWEEDE[lak.tweede].id === KLEUREN[v].id) lak.tweede = dichtst(KLEUREN[v].art)
+    })
     wijzig(n)
-  })
+    if (el.name === 'kleur') lakSite(v)
+  }
+  vorm.addEventListener('input', (e) => kies(e.target as HTMLInputElement))
+  // Wie op een staal tikt dat al aangevinkt staat, krijgt van de browser geen input. Toch moeten dan ook de accentnagels en de site volgen.
+  vorm.addEventListener('click', (e) => { const el = e.target as HTMLInputElement; if (el.type === 'radio') kies(el) })
   huis.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
     huis.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
     huis.querySelectorAll<HTMLElement>('[data-deel]').forEach((d) => d.toggleAttribute('data-actief', d.dataset.deel === b.dataset.tab))
+    naarKeuze('instant')
   }))
 
   let klok = 0
@@ -357,8 +371,15 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     klok = window.setTimeout(() => { m.removeAttribute('data-op'); m.textContent = '' }, 3200)
   }
   const doe: Record<string, () => unknown> = {
-    verras: () => { if (welke >= 0) { welke = -1; scene.zoom(-1) } wijzig(verras(o)) },
-    terug: () => { const c = decodeer(vorige.pop()); if (c) { o = c; scene.toon(o); toon() } },
+    verras: () => { if (welke >= 0) { welke = -1; scene.zoom(-1) } wijzig(verras(o)); lakSite(hoofdlak(o).kleur) },
+    terug: () => {
+      const v = vorige.pop(), c = decodeer(v?.code)
+      if (!v || !c) return
+      o = c
+      scene.toon(o)
+      toon()
+      if (v.site !== kleurId()) zetKleur(v.site)
+    },
     deel: async () => {
       const link = location.href
       if (navigator.share && matchMedia('(pointer: coarse)').matches) return navigator.share({ title: document.title, text: beschrijf(o, t), url: link }).catch(() => {})
@@ -374,6 +395,6 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   })
   addEventListener('hashchange', () => { const n = uitAdres(); if (n && codeer(n) !== codeer(o)) wijzig(n) })
 
-  toon()
+  toon('instant')
   scene.monteer()
 </script>

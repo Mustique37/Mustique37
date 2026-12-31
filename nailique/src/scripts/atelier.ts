@@ -165,9 +165,9 @@ export class Atelier extends Podium {
     }
     r.begin('screen')
     if (water > 2) {
-      const { diep, grond, licht } = this.kl
+      const { diep, grond, inkt, wand } = this.kl
       if (!stil && this.opening < 2 && this.druppels[3] === 0) this.druppels.set([r.width / 2, water - 8, r.time + 0.15, 0.9, r.width / 2 + 40, water - 14, r.time + 0.9, 0.5])
-      r.drawPool({ water, deep: diep, top: mix3(diep, grond, 0.38), glint: licht, drops: this.druppels, calm: stil ? 0.55 : 1 })
+      r.drawPool({ water, deep: diep, top: mix3(diep, grond, mix(0.38, 1, richting(wand, grond, diep))), glint: inkt, drops: this.druppels, calm: stil ? 0.55 : 1 })
     }
     scene()
   }
@@ -196,3 +196,9 @@ export class Atelier extends Podium {
   }
 }
 const mix3 = (p: RGB, q: RGB, t: number): RGB => [mix(p[0], q[0], t), mix(p[1], q[1], t), mix(p[2], q[2], t)]
+/** Hoe ver de wand van de grond naar de diepe toon is opgeschoven. Dan toont de vijver de lak zelf, zodat de waterlijn blijft opvallen. */
+const richting = (wand: RGB, grond: RGB, diep: RGB) => {
+  let op = 0, tot = 1e-6
+  for (let i = 0; i < 3; i++) { const d = diep[i] - grond[i]; op += (wand[i] - grond[i]) * d; tot += d * d }
+  return clamp(op / tot)
+}
