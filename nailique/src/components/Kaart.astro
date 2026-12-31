@@ -1,0 +1,59 @@
+---
+import { HOOFDRIJEN } from '../config/behandelingen'
+import { TALEN, url, type Taal } from '../i18n'
+import { euro, vanafPrijs } from '../lib/keuze'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const { kaart: t, locale } = TALEN[taal]
+const beelden = import.meta.glob<{ default: ImageMetadata }>('../assets/beelden/kaart-*.webp', { eager: true })
+const rijen = HOOFDRIJEN.map(({ id, van }) => ({ id, ...vanafPrijs(van), plus: id === 'extras', beeld: beelden[`../assets/beelden/kaart-${id}.webp`].default }))
+---
+<section class="rijst" style="--vorige: var(--diep)" aria-labelledby="kt-titel">
+  <div class="rijst__vlak op-inkt binnen">
+    <h2 id="kt-titel" class="groot gelakt kt__titel">{t.titel}</h2>
+    <ul class="kt">
+      {rijen.map((r) => (
+        <li>
+          <a href={`${url('behandelingen', taal)}#${r.id}`}>
+            <img src={r.beeld.src} width={r.beeld.width} height={r.beeld.height} alt="" loading="lazy" decoding="async" />
+            <h3 class="kop midden">{t.rijen[r.id][0]}</h3>
+            <p class="kt__kort">{t.rijen[r.id][1]}</p>
+            <p class="kt__prijs">{r.vanaf && <span>{t.vanaf}</span>} <b>{r.plus && '+ '}{euro(r.prijs, locale)}</b></p>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <div class="kt__onder">
+      <p class="lead">{t.onder}</p>
+      <a class="knop" href={url('behandelingen', taal)}>{t.alle}</a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .kt__titel { text-align: center; }
+  .kt { margin-top: clamp(2.5rem, 5vw, 5rem); border-top: 2px solid currentColor; }
+  .kt li { border-bottom: 1px solid color-mix(in srgb, var(--voor) 28%, transparent); }
+  .kt a { display: grid; grid-template-columns: clamp(9rem, 17vw, 17rem) 1fr 1.1fr clamp(10.5rem, 15.5vw, 15rem); align-items: center; gap: 0 clamp(1rem, 2.6vw, 3rem); padding-block: .55rem; text-decoration: none; position: relative; }
+  .kt a::before { content: ''; position: absolute; inset: 0 calc(var(--marge) * -.6); border-radius: 1.6rem 6rem 6rem 1.6rem / 50%; background: color-mix(in srgb, var(--voor) 9%, transparent); opacity: 0; scale: .97 1; transform-origin: 0 50%; transition: opacity .3s, scale .5s var(--uit); }
+  .kt a > * { position: relative; }
+  .kt img { width: 100%; height: auto; transition: translate .6s var(--veer), scale .6s var(--veer); }
+  .kt__prijs { text-align: right; white-space: nowrap; }
+  .kt__prijs b { font-family: var(--kop); font-weight: 430; font-size: var(--t-midden); line-height: 1; letter-spacing: -.02em; font-variant-numeric: lining-nums; }
+  .kt__prijs span { color: var(--gedempt); margin-right: .25em; }
+  @media (hover: hover) { .kt a:hover::before { opacity: 1; scale: 1; } .kt a:hover img { translate: .9rem 0; scale: 1.07; } }
+  .kt__onder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.4rem 2rem; margin-top: 2.4rem; }
+  @media (max-width: 62rem) {
+    .kt a { grid-template-columns: 6.6rem minmax(0, 1fr) auto; padding-block: 1rem; gap: .35rem .9rem; }
+    .kt img { grid-row: 1 / 3; }
+    .kt h3, .kt__prijs b { font-size: clamp(1.75rem, 7.4vw, 3rem); }
+    .kt__kort { grid-column: 2 / 4; grid-row: 2; font-size: .98rem; line-height: 1.35; }
+    .kt__prijs { grid-column: 3; grid-row: 1; }
+    .kt__prijs span { font-size: .88rem; }
+  }
+  @media (max-width: 26rem) { .kt a { grid-template-columns: 5.4rem minmax(0, 1fr) auto; } }
+  @media (max-width: 23.5rem) {
+    .kt a { grid-template-columns: 4.6rem minmax(0, 1fr) auto; }
+    .kt__prijs span { display: block; margin: 0; line-height: 1.1; }
+  }
+</style>

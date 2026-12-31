@@ -1,0 +1,14 @@
+{
+  "name": "Nailique",
+  "short_name": "Nailique",
+  "lang": "nl-BE",
+  "start_url": "/",
+  "display": "minimal-ui",
+  "background_color": "#6a0f33",
+  "theme_color": "#6a0f33",
+  "icons": [
+    { "src": "/icoon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icoon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icoon-masker.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

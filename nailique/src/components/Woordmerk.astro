@@ -1,0 +1,38 @@
+---
+import { AT_NA, NA, QUE, QUEGENT } from '../config/woordmerk'
+import { omtrek } from '../lib/vorm'
+
+/** Het woordmerk als één SVG: letters in de tekstkleur, drie nagels in --nagel-1, -2 en -3. */
+interface Props {
+  class?: string
+  /** Als Instagramnaam: @nailiquegent. */
+  account?: boolean
+}
+const { class: klas, account } = Astro.props
+
+const [begin, eind] = account ? [AT_NA, QUEGENT] : [NA, QUE]
+const gat = 58
+const breed = 345
+const breedte = (d: { kader: readonly number[] }) => d.kader[2] - d.kader[0]
+const nagels = [
+  { vorm: 'amandel', hoog: 640 },
+  { vorm: 'stiletto', hoog: 900 },
+  { vorm: 'amandel', hoog: 590 },
+] as const
+const x0 = breedte(begin) + gat
+const boven = 900
+const onder = Math.max(begin.kader[3], eind.kader[3])
+const totaal = breedte(begin) + breedte(eind) + 3 * breed + 4 * gat
+const schaal = breed / 2
+---
+<svg class={klas} viewBox={`0 0 ${totaal} ${boven + onder}`} aria-hidden="true" focusable="false" style="overflow:visible">
+  <g fill="currentColor">
+    <path d={begin.pad} transform={`translate(${-begin.kader[0]} ${boven})`} />
+    <path d={eind.pad} transform={`translate(${x0 + 3 * (breed + gat) - eind.kader[0]} ${boven})`} />
+  </g>
+  {nagels.map((n, i) => (
+    <g transform={`translate(${x0 + i * (breed + gat)} ${boven - n.hoog})`}>
+      <path class="wm-nagel" d={omtrek(n.vorm, n.hoog / schaal, schaal, 0.9, 26)} style={`fill:var(--nagel-${i + 1}, currentColor)`} />
+    </g>
+  ))}
+</svg>

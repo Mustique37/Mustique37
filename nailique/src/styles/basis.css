@@ -1,0 +1,160 @@
+/* Kleurrollen als geregistreerde eigenschappen, zodat een nieuwe lak vloeiend intrekt. */
+@property --grond { syntax: '<color>'; inherits: true; initial-value: #6a0f33; }
+@property --inkt { syntax: '<color>'; inherits: true; initial-value: #fbd3dc; }
+@property --zacht { syntax: '<color>'; inherits: true; initial-value: #e3a3b4; }
+@property --diep { syntax: '<color>'; inherits: true; initial-value: #3a0519; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #ff5a4e; }
+@property --op-accent { syntax: '<color>'; inherits: true; initial-value: #3a0519; }
+@property --op-diep { syntax: '<color>'; inherits: true; initial-value: #fbd3dc; }
+@property --zacht-diep { syntax: '<color>'; inherits: true; initial-value: #e3a3b4; }
+@property --accent-inkt { syntax: '<color>'; inherits: true; initial-value: #ff5a4e; }
+@property --op-accent-inkt { syntax: '<color>'; inherits: true; initial-value: #3a0519; }
+@property --rand-inkt { syntax: '<color>'; inherits: true; initial-value: #ff5a4e; }
+@property --wand { syntax: '<color>'; inherits: true; initial-value: #460821; }
+@property --sluier { syntax: '<percentage>'; inherits: true; initial-value: 70%; }
+@property --zacht-inkt { syntax: '<color>'; inherits: true; initial-value: #8a3a5a; }
+
+:root {
+  --kop: 'Grenze Gotisch Variable', 'Grenze Gotisch', 'UnifrakturCook', Georgia, serif;
+  --tekst: 'Familjen Grotesk Variable', 'Familjen Grotesk', system-ui, sans-serif;
+  --marge: clamp(18px, 4.8vw, 88px);
+  --ruimte: clamp(5.5rem, 12.5vw, 12rem);
+  --t-reus: clamp(3.9rem, 13.4vw, 13.5rem);
+  --t-groot: clamp(3.1rem, 8.6vw, 8.6rem);
+  --t-midden: clamp(2.3rem, 4.9vw, 4.7rem);
+  --t-klein: clamp(1.65rem, 2.5vw, 2.35rem);
+  --uit: cubic-bezier(.16, 1, .3, 1);
+  --veer: cubic-bezier(.34, 1.56, .64, 1);
+  color-scheme: light;
+  /* Als variabele, want de verkleiner voegt view() anders samen in een ongeldige animation-regel. */
+  --zichtlijn: view();
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: 7rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-beweging='uit']) {
+    transition: --grond .8s, --inkt .8s, --zacht .8s, --diep .8s, --accent .8s, --op-accent .8s, --op-diep .8s, --zacht-diep .8s, --zacht-inkt .8s, --accent-inkt .8s, --op-accent-inkt .8s, --rand-inkt .8s, --wand .8s, --sluier .8s;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset, blockquote { margin: 0; padding: 0; border: 0; }
+fieldset { min-width: 0; }
+ul, ol { list-style: none; }
+img, svg, canvas { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; text-decoration-thickness: .07em; text-underline-offset: .18em; }
+
+html { background: var(--grond); }
+body {
+  font-family: var(--tekst);
+  font-size: clamp(1.06rem, 1rem + .28vw, 1.25rem);
+  line-height: 1.5;
+  color: var(--inkt);
+  background: var(--grond);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+h1, h2, h3, .kop {
+  font-family: var(--kop);
+  font-weight: 430;
+  line-height: .92;
+  letter-spacing: -.018em;
+  text-wrap: balance;
+}
+p { text-wrap: pretty; }
+::selection { background: var(--accent); color: var(--op-accent); }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 6px; }
+:target { scroll-margin-top: 7rem; }
+
+/* Vier ondergronden. Onderdelen gebruiken enkel --achter, --voor en --gedempt. */
+.op-grond { --achter: var(--grond); --voor: var(--inkt); --gedempt: var(--zacht); --knop: var(--inkt); --op-knop: var(--grond); }
+.op-inkt { --achter: var(--inkt); --voor: var(--grond); --gedempt: var(--zacht-inkt); --knop: var(--grond); --op-knop: var(--inkt); --accent: var(--accent-inkt); --op-accent: var(--op-accent-inkt); }
+.op-diep { --achter: var(--diep); --voor: var(--op-diep); --gedempt: var(--zacht-diep); --knop: var(--op-diep); --op-knop: var(--diep); }
+.op-accent { --achter: var(--accent); --voor: var(--op-accent); --gedempt: var(--op-accent); --knop: var(--op-accent); --op-knop: var(--accent); }
+.op-grond, .op-inkt, .op-diep, .op-accent { background: var(--achter); color: var(--voor); }
+
+.binnen { padding-inline: var(--marge); }
+.zacht { color: var(--gedempt); }
+.reus { font-size: var(--t-reus); line-height: .84; }
+.groot { font-size: var(--t-groot); }
+.midden { font-size: var(--t-midden); }
+.klein { font-size: var(--t-klein); line-height: 1; }
+.lead { font-size: clamp(1.15rem, 1.05rem + .55vw, 1.55rem); line-height: 1.38; max-width: 34em; }
+.onzichtbaar { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* Knoppen zijn nagels op hun zij: links de riem, rechts de tip, die groeit bij aanwijzen. */
+.knop {
+  display: inline-flex; align-items: center; justify-content: center; gap: .6em;
+  min-height: 3.5rem; padding: .55rem 2.3rem .65rem 1.5rem;
+  background: var(--knop); color: var(--op-knop);
+  border-radius: 1rem 3.4rem 3.4rem 1rem / 50%;
+  font-weight: 600; line-height: 1.15; text-decoration: none; text-align: center;
+  transition: padding .5s var(--veer), background-color .3s, color .3s, transform .25s;
+}
+.knop:active { transform: scale(.975); }
+.knop--accent { background: var(--accent); color: var(--op-accent); }
+.knop--open { background: transparent; color: var(--voor); box-shadow: inset 0 0 0 2px currentColor; }
+@media (hover: hover) {
+  .knop:hover { padding-right: 3.3rem; }
+  .knop--open:hover { background: var(--voor); color: var(--achter); }
+}
+.knop[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* Een deel dat als een nagel uit het vorige oprijst. */
+.rijst { background: var(--vorige, var(--grond)); }
+.rijst > .rijst__vlak { border-radius: 50% 50% 0 0 / min(15vw, 13rem) min(15vw, 13rem) 0 0; padding-top: calc(var(--ruimte) + 2vw); padding-bottom: var(--ruimte); }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-beweging='uit']) .rijst > .rijst__vlak {
+      animation: rijs linear both;
+      animation-timeline: var(--zichtlijn);
+      animation-range: entry 0% entry 85%;
+    }
+    :root:not([data-beweging='uit']) .gelakt {
+      padding-block: .16em .22em; margin-block: -.16em -.22em;
+      background: linear-gradient(97deg, var(--voor) 0 46%, color-mix(in srgb, var(--voor) 20%, transparent) 54%) 100% 0 / 225% 100% no-repeat;
+      -webkit-background-clip: text; background-clip: text;
+      color: transparent;
+      animation: lak linear both;
+      animation-timeline: var(--zichtlijn);
+      animation-range: entry 45% cover 46%;
+    }
+    @media (forced-colors: active) { :root .gelakt.gelakt { background: none; color: CanvasText; } }
+  }
+}
+/* eerst snel breed, zodat een kop nooit half afgesneden staat; daarna strekt de ronding zich */
+@keyframes rijs { from { clip-path: inset(0 30% 0 30% round 50vw 50vw 0 0); } 40% { clip-path: inset(0 2.4% 0 2.4% round 20vw 20vw 0 0); } to { clip-path: inset(0 0 0 0 round 0 0 0 0); } }
+@keyframes lak { to { background-position: 0 0; } }
+
+/* Pagina's wisselen: de nieuwe rijst als een nagel uit de onderrand. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root) { animation: weg .75s cubic-bezier(.6, 0, .2, 1) both; }
+  ::view-transition-new(root) { animation: op .75s cubic-bezier(.6, 0, .1, 1) both; z-index: 1; }
+  @keyframes weg { to { transform: scale(.96); filter: brightness(.55); } }
+  @keyframes op { from { clip-path: inset(100% 28% 0 28% round 50vw 50vw 0 0); } 70% { clip-path: inset(12% 4% 0 4% round 50vw 50vw 0 0); } to { clip-path: inset(0 0 0 0 round 0 0 0 0); } }
+}
+.nav { view-transition-name: nav; }
+::view-transition-group(nav) { z-index: 5; }
+
+/* Canvas met voorgerenderd beeld eronder; het beeld verdwijnt zodra WebGL draait. */
+.podium { position: relative; }
+.podium > canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s; touch-action: pan-y; }
+.podium[data-gl='ja'] > canvas { opacity: 1; }
+.podium[data-gl='ja'] > .podium__beeld { visibility: hidden; }
+/* Zonder WebGL of JavaScript: liever geen podium dan een leeg podium. */
+.podium--weg[data-gl='nee'], .podium--weg:has(> [data-gl='nee']), :root:not(.js) .podium--weg { display: none; }
+
+/* Schuifregelaar: een gelakte lijn met een nagel als greep. */
+.schuif { appearance: none; -webkit-appearance: none; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer; }
+.schuif::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--voor) 45%, transparent); }
+.schuif::-moz-range-track { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--voor) 45%, transparent); }
+.schuif::-webkit-slider-thumb { -webkit-appearance: none; width: 3.1rem; height: 1.6rem; margin-top: calc(-.8rem + 2px); border-radius: .5rem 1.6rem 1.6rem .5rem / 50%; background: linear-gradient(transparent 20%, rgb(255 255 255 / .6) 23% 36%, transparent 40%) var(--accent); border: 0; }
+.schuif::-moz-range-thumb { width: 3.1rem; height: 1.6rem; border-radius: .5rem 1.6rem 1.6rem .5rem / 50%; background: linear-gradient(transparent 20%, rgb(255 255 255 / .6) 23% 36%, transparent 40%) var(--accent); border: 0; }
+.op-inkt .schuif::-webkit-slider-thumb { background-color: var(--voor); background-image: linear-gradient(transparent 20%, color-mix(in srgb, var(--achter) 55%, transparent) 23% 36%, transparent 40%); }
+.op-inkt .schuif::-moz-range-thumb { background-color: var(--voor); background-image: linear-gradient(transparent 20%, color-mix(in srgb, var(--achter) 55%, transparent) 23% 36%, transparent 40%); }
+.schuif:focus-visible { outline: 3px solid currentColor; outline-offset: 0; }

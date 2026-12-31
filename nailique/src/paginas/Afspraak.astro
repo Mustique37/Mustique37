@@ -1,0 +1,286 @@
+---
+import Basis from '../layouts/Basis.astro'
+import ZonderJs from '../components/ZonderJs.astro'
+import { GROEPEN } from '../config/behandelingen'
+import { INSTAGRAM_BERICHT, STUDIO } from '../config/studio'
+import { TALEN, url, type Taal } from '../i18n'
+import { euro, REGELS } from '../lib/keuze'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const alles = TALEN[taal]
+const { afspraak: t, kaart, locale } = alles
+const basis = (waar: 'handen' | 'voeten') => GROEPEN.filter((g) => g.waar === waar && g.soort === 'basis')
+const erbij = GROEPEN.filter((g) => g.soort !== 'basis').flatMap((g) => g.regels)
+---
+<Basis taal={taal} pagina="afspraak">
+  <section class="af" aria-labelledby="af-titel" data-aanvraag data-taal={taal} data-atelier={url('atelier', taal)}>
+    <div class="af__hand podium podium--weg"><canvas aria-hidden="true" data-hand></canvas></div>
+    <header class="af__kop">
+      <h1 class="groot" id="af-titel">{t.titel}</h1>
+      <p class="lead">{t.intro}</p>
+      <ZonderJs taal={taal} />
+    </header>
+    <form class="af__vel" id="aanvraag">
+      <p class="zin kop">
+        {t.zin.begin} <input type="text" name="naam" autocomplete="given-name" maxlength="60" placeholder={t.zin.naam} aria-label={t.velden.naam} required />
+        {t.zin.wil}
+        {(['handen', 'voeten'] as const).map((waar) => <>
+          {waar === 'voeten' && t.zin.enVoet} <select name={waar} aria-label={t.velden[waar]}>
+            <option value="">{waar === 'handen' ? t.geenHanden : t.geenVoeten}</option>
+            {basis(waar).map((g) => <optgroup label={alles.behandelingen.groepen[g.id][0]}>{g.regels.map((r) => <option value={r.id}>{kaart.regels[r.id][1]}</option>)}</optgroup>)}
+          </select></>)}{t.zin.punt}{' '}
+        {t.zin.liefst} <select name="dag" aria-label={t.velden.dag}>{t.dagen.map((d, i) => <option value={i}>{d}</option>)}</select> <select name="moment" aria-label={t.velden.moment}>{t.momenten.map((d, i) => <option value={i}>{d}</option>)}</select>
+        {t.zin.vanaf} <input type="date" name="vanaf" aria-label={t.velden.datum} />{t.zin.punt}{' '}
+        {t.zin.nu} <select name="nu" aria-label={t.velden.nu}>{t.toestand.map((d, i) => <option value={i}>{d}</option>)}</select>{t.zin.punt}
+      </p>
+      <fieldset class="erbij" data-erbij>
+        <legend class="kop klein">{t.erbij}</legend>
+        <div>
+          {erbij.map((r) => <label data-regel={r.id}><input type="checkbox" name="erbij" value={r.id} /><span>{kaart.regels[r.id][1]}&ensp;<b data-prijs={`+ ${euro(REGELS[r.id].prijs, locale)}`}>+ {euro(REGELS[r.id].prijs, locale)}</b></span></label>)}
+        </div>
+        <p class="erbij__wacht" data-bij-wacht hidden>{t.bijWacht}</p>
+      </fieldset>
+      <label class="nog"><span class="kop klein">{t.velden.extra}</span><small>{t.velden.extraHulp}</small><textarea name="extra" rows="2" maxlength="600"></textarea></label>
+    </form>
+  </section>
+
+  <section class="bo" aria-labelledby="bo-titel">
+    <div class="bo__vlak op-accent binnen">
+      <div class="bo__links">
+        <h2 class="midden" id="bo-titel">{t.bericht}</h2>
+        <p class="ballon op-inkt" data-bericht></p>
+        <p class="bo__set"><a href={url('atelier', taal)} data-set-link>{t.maakSet}</a><button type="button" data-set-weg hidden>{t.zonder}</button></p>
+      </div>
+      <div class="bo__rechts">
+        <a class="knop bo__stuur" href={INSTAGRAM_BERICHT} target="_blank" rel="noopener" data-stuur>{t.verstuur}</a>
+        <p class="bo__hint" role="status" data-stand data-ok={t.gekopieerd} data-zelf={t.kopieerZelf} data-naam={t.ondertekend}>{t.hint}</p>
+        <p class="bo__anders"><button type="button" data-kopieer>{t.kopieer}</button> <button type="button" data-deel hidden>{t.deel}</button></p>
+        <h2 class="klein weten">{t.weten}</h2>
+        <dl>
+          {t.feiten.map(([wat, uitleg]) => <div><dt>{wat}</dt><dd>{uitleg}</dd></div>)}
+          {STUDIO.adres && <div><dt>{t.adres}</dt><dd>{STUDIO.adres.straat}, {STUDIO.adres.postcode} {STUDIO.adres.gemeente}</dd></div>}
+          {STUDIO.uren && <div><dt>{t.uren}</dt><dd>{STUDIO.uren.map((u) => <>{t.dagnamen[u.dag]} {u.van} - {u.tot}<br /></>)}</dd></div>}
+        </dl>
+      </div>
+    </div>
+  </section>
+</Basis>
+
+<style>
+  .af { position: relative; display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); grid-template-rows: auto 1fr; padding-left: var(--marge); }
+  .af__hand { grid-area: 1 / 2 / 3 / 3; position: sticky !important; top: 0; height: 100svh; margin-left: -4rem; background: radial-gradient(48% 46% at 51% 50%, var(--wand) 34%, transparent); }
+  .af__kop { padding-top: 9.5rem; }
+  .af__kop .lead { margin-top: 1.1rem; }
+  .af__vel { grid-column: 1; min-width: 0; padding-block: clamp(1.8rem, 3.4vw, 3.4rem) calc(var(--ruimte) + min(9vw, 8rem)); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 3.4vw, 3.2rem); align-content: start; }
+
+  .zin { font-size: clamp(1.72rem, 3.05vw, 3.1rem); line-height: 1.62; letter-spacing: -.01em; text-wrap: wrap; }
+  .zin :is(input, select) { appearance: none; font: inherit; line-height: 1.15; max-width: 100%; margin: 0 .08em; padding: .06em .16em .1em; border: 0; border-bottom: .07em solid var(--accent); border-radius: 0; background: color-mix(in srgb, var(--voor) 8%, transparent); color: inherit; vertical-align: baseline; cursor: pointer; transition: background-color .25s; }
+  .zin select { padding-right: .82em; text-overflow: ellipsis; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-size: .2em .2em; background-position: right calc(.4em - .5px) top 56%, right calc(.2em + .5px) top 56%; background-repeat: no-repeat; }
+  .zin input[type='text'] { width: 6.6em; cursor: text; }
+  .zin input::placeholder { color: var(--gedempt); opacity: 1; }
+  .zin input[type='date'] { position: relative; width: 6.6em; font-variant-numeric: lining-nums; }
+  .zin input[type='date']::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .zin :is(input, select):hover { background-color: color-mix(in srgb, var(--voor) 18%, transparent); }
+  .zin :is(input, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .zin option, .zin optgroup { font: 400 1rem/1.5 var(--tekst); color: #1d0c14; background: #fff; }
+  .zin optgroup { font-weight: 700; }
+  .zin input[aria-invalid] { background-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+  .erbij legend, .nog .klein { padding: 0; margin-bottom: .8rem; }
+  .erbij div { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .erbij label { position: relative; cursor: pointer; }
+  .erbij label[hidden] { display: none; }
+  .erbij input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .erbij span { display: block; padding: .62rem 1.7rem .7rem 1rem; border-radius: .9rem 3rem 3rem .9rem / 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--voor) 42%, transparent); font-weight: 550; line-height: 1.2; transition: background-color .25s, color .25s, box-shadow .25s; }
+  .erbij span::first-letter { text-transform: uppercase; }
+  .erbij b { font-weight: 400; white-space: nowrap; }
+  .erbij :checked + span { background: var(--accent); color: var(--op-accent); box-shadow: none; }
+  .erbij :focus-visible + span { outline: 3px solid currentColor; outline-offset: 3px; }
+  .erbij :disabled { cursor: default; }
+  .erbij :disabled + span { opacity: .7; }
+  .erbij__wacht { margin-top: .8rem; font-size: .92em; color: var(--gedempt); }
+  .nog { display: grid; max-width: 44rem; }
+  .nog .klein { margin-bottom: .3rem; }
+  .nog small { font-size: .92em; color: var(--gedempt); margin-bottom: .8rem; }
+  .nog textarea { width: 100%; min-height: 6rem; field-sizing: content; resize: vertical; padding: 1rem 1.2rem; border: 2px solid color-mix(in srgb, var(--voor) 42%, transparent); border-radius: 1.1rem 2.4rem 2.4rem 1.1rem; background: color-mix(in srgb, var(--voor) 3%, transparent); line-height: 1.45; }
+  .nog textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* het bericht schuift als een nagel over de pols */
+  .bo { position: relative; z-index: 2; margin-top: calc(min(15vw, 13rem) * -1); }
+  .bo__vlak { border-radius: 50% 50% 0 0 / min(15vw, 13rem) min(15vw, 13rem) 0 0; padding-top: calc(min(15vw, 13rem) * .62 + 3rem); padding-bottom: var(--ruimte); display: grid; grid-template-columns: 1.25fr 1fr; gap: 3rem clamp(3rem, 7vw, 8rem); align-items: start; }
+  .ballon { margin-top: 1.4rem; padding: 1.5rem 1.8rem 1.6rem; border-radius: 2.2rem 2.2rem .5rem 2.2rem; white-space: pre-line; overflow-wrap: anywhere; font-size: 1.06em; min-height: 8em; }
+  .bo__set { display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; margin-top: .7rem; }
+  .bo__set :is(a, button), .bo__anders button { min-height: 2.75rem; display: inline-flex; align-items: center; text-decoration: underline; text-decoration-thickness: .07em; text-underline-offset: .18em; }
+  .bo button[hidden] { display: none; }
+  .bo__rechts { padding-top: 4.6rem; }
+  .bo__stuur { width: 100%; min-height: 4.4rem; font-size: 1.15em; }
+  .bo__hint { margin-top: .9rem; line-height: 1.4; }
+  .bo__hint[data-sterk] { font-weight: 650; }
+  .bo__anders { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: .2rem; }
+  .weten { margin-top: 2.6rem; }
+  dl { margin-top: 1rem; border-top: 2px solid currentColor; }
+  dl > div { display: grid; grid-template-columns: 8.2rem 1fr; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid color-mix(in srgb, var(--voor) 30%, transparent); line-height: 1.4; }
+  dt { font-weight: 650; }
+
+  @media (max-width: 62rem) {
+    .af { display: block; padding: 0; }
+    .af__kop { padding: calc(3.2rem + env(safe-area-inset-top)) var(--marge) 0; text-align: center; }
+    .af__kop .lead { margin-inline: auto; margin-top: .7rem; }
+    .af__hand { position: relative !important; height: 17.5rem; margin: 0; background: radial-gradient(48% 70% at 50% 70%, var(--wand) 34%, transparent); }
+    .af { display: flex; flex-direction: column; }
+    .af__kop { order: -1; }
+    .af:has(.af__hand[data-gl='nee']) .af__kop, :global(:root:not(.js)) .af__kop { padding-bottom: 3.2rem; }
+    .af__vel { --achter: var(--inkt); --voor: var(--grond); --gedempt: var(--zacht-inkt); --accent: var(--accent-inkt); --op-accent: var(--op-accent-inkt); position: relative; z-index: 1; background: var(--achter); color: var(--voor); margin-top: -1.6rem; padding: 3rem var(--marge) 7rem; border-radius: 50% 50% 0 0 / 2.4rem 2.4rem 0 0; }
+    .bo { margin-top: -3.4rem; }
+    .bo__vlak { grid-template-columns: minmax(0, 1fr); border-radius: 50% 50% 0 0 / 3.4rem 3.4rem 0 0; padding-top: 4.2rem; }
+    .bo__rechts { padding-top: 0; }
+    .ballon { padding: 1.2rem 1.3rem 1.3rem; }
+    dl > div { grid-template-columns: 6.6rem 1fr; }
+  }
+</style>
+
+<script>
+  import { Atelier } from '../scripts/atelier'
+  import { lakVan } from '../scripts/proef'
+  import { opPalet } from '../scripts/thema'
+  import { TALEN, type Taal } from '../i18n'
+  import { REGELS, basisVan, bewaarKeuze, isBijwerking, leesKeuze, opgekuist, status, type Keuze } from '../lib/keuze'
+  import { maakBericht } from '../lib/bericht'
+  import { BEGIN, beschrijf, codeer, decodeer, opDeLijst, type Ontwerp } from '../lib/ontwerp'
+  import type { RegelId } from '../config/behandelingen'
+
+  const huis = document.querySelector<HTMLElement>('[data-aanvraag]')!
+  const t = TALEN[huis.dataset.taal as Taal]
+  const vorm = document.querySelector<HTMLFormElement>('#aanvraag')!
+  const veld = <T extends HTMLElement = HTMLSelectElement>(naam: string) => vorm.elements.namedItem(naam) as unknown as T
+  const naam = veld<HTMLInputElement>('naam'), vanaf = veld<HTMLInputElement>('vanaf'), extra = veld<HTMLTextAreaElement>('extra')
+  const stand = document.querySelector<HTMLElement>('[data-stand]')!
+  const ballon = document.querySelector<HTMLElement>('[data-bericht]')!
+  const vakjes = [...vorm.querySelectorAll<HTMLInputElement>('input[name="erbij"]')]
+  const bijWacht = vorm.querySelector<HTMLElement>('[data-bij-wacht]')!
+  const hint = stand.textContent!
+  /** Plaats van "BIAB of gel" in de lijst "Op mijn nagels zit nu". */
+  const BIAB_OF_GEL = 3
+  /** Zoveel moet er volgens die lijst minstens op de nagels zitten. Zonder set valt er niets bij te werken of te verwijderen. */
+  const MINSTENS: Partial<Record<RegelId, number>> = { 'bij-eigen': BIAB_OF_GEL, 'bij-ander': BIAB_OF_GEL, verwijderen: 1 }
+  const past = (id: RegelId, nu: string) => +nu >= (MINSTENS[id] ?? 0)
+
+  // Het ontwerp uit het atelier komt mee in het adres en blijft bij deze bezoeker, tot hij het weglaat.
+  const SET = 'nailique-mee'
+  const adres = new URLSearchParams(location.hash.slice(1))
+  let set: Ontwerp | null = decodeer(adres.get('set'))
+  try { set ? sessionStorage.setItem(SET, codeer(set)) : (set = decodeer(sessionStorage.getItem(SET))) } catch { /* privémodus */ }
+  let keuze: Keuze = leesKeuze()
+  if (set && !basisVan(keuze, 'handen')) keuze = opgekuist([...keuze, ...opDeLijst(set)])
+
+  const vandaag = new Date()
+  vanaf.min = new Date(vandaag.getTime() - vandaag.getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
+  const gewenst = adres.get('vanaf')
+  if (gewenst && /^\d{4}-\d\d-\d\d$/.test(gewenst)) vanaf.value = gewenst < vanaf.min ? vanaf.min : gewenst
+
+  const scene = new Atelier(document.querySelector<HTMLCanvasElement>('[data-hand]')!, set ?? BEGIN, { droog: true, diepte: 0.46 })
+  const lak = () => {
+    if (set) return scene.toon(set)
+    const basis = basisVan(keuze, 'handen') ?? ''
+    scene.toonLak(lakVan(keuze, 'handen'), basis.startsWith('gel-') ? 8 : basis.startsWith('biab-') ? 2 : 0)
+  }
+
+  // Velden in de zin worden precies zo breed als hun tekst.
+  const maatlat = document.createElement('span')
+  maatlat.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:0;top:0;pointer-events:none'
+  vorm.querySelector('.zin')!.append(maatlat)
+  maatlat.setAttribute('aria-hidden', 'true')
+  const pas = (el: HTMLInputElement | HTMLSelectElement) => {
+    maatlat.textContent = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent ?? '' : el.value || el.placeholder
+    el.style.width = `calc(${Math.ceil(maatlat.getBoundingClientRect().width)}px + ${el instanceof HTMLSelectElement ? 1.06 : 0.42}em)`
+  }
+  const meetvelden = [naam, ...vorm.querySelectorAll<HTMLSelectElement>('.zin select')]
+
+  let bericht = ''
+  function toon() {
+    for (const waar of ['handen', 'voeten'] as const) veld(waar).value = basisVan(keuze, waar) ?? ''
+    for (const v of vakjes) {
+      const id = v.value as RegelId
+      const s = status(keuze, id)
+      const label = v.closest('label')!
+      const prijs = label.querySelector<HTMLElement>('[data-prijs]')!
+      // een bijwerking blijft altijd zichtbaar, en wacht op BIAB of een gelverlenging
+      label.hidden = s === 'wacht' && !isBijwerking(id)
+      prijs.textContent = s === 'inbegrepen' ? t.kaart.inbegrepen : prijs.dataset.prijs!
+      v.disabled = s !== 'kan'
+      v.checked = keuze.includes(id)
+    }
+    bijWacht.hidden = status(keuze, 'bij-eigen') === 'kan'
+    if (!keuze.every((id) => past(id, veld('nu').value))) veld('nu').value = String(BIAB_OF_GEL)
+    meetvelden.forEach(pas)
+    bericht = maakBericht({
+      naam: naam.value.trim(), keuze, dag: +veld('dag').value, moment: +veld('moment').value, vanaf: vanaf.value, nu: +veld('nu').value, extra: extra.value,
+      ontwerp: set ? { tekst: beschrijf(set, t), link: `${new URL(huis.dataset.atelier!, location.origin).href}#set=${codeer(set)}` } : undefined,
+    }, t)
+    ballon.textContent = bericht
+    const link = document.querySelector<HTMLAnchorElement>('[data-set-link]')!
+    link.textContent = set ? t.afspraak.jouwSet : t.afspraak.maakSet
+    link.href = huis.dataset.atelier! + (set ? `#set=${codeer(set)}` : '')
+    document.querySelector<HTMLButtonElement>('[data-set-weg]')!.hidden = !set
+  }
+
+  vorm.addEventListener('submit', (e) => e.preventDefault())
+  vorm.addEventListener('input', (e) => {
+    const el = e.target as HTMLInputElement
+    if (el.name === 'handen' || el.name === 'voeten') {
+      const waar = el.name
+      const rest = keuze.filter((id) => !(REGELS[id].groep.waar === waar && REGELS[id].groep.soort === 'basis'))
+      keuze = opgekuist(el.value ? [...rest, el.value] : rest)
+      bewaarKeuze(keuze)
+      if (!set) lak()
+    } else if (el.name === 'erbij') {
+      keuze = opgekuist(el.checked ? [...keuze, el.value] : keuze.filter((id) => id !== el.value))
+      bewaarKeuze(keuze)
+      if (!set) lak()
+    } else if (el.name === 'nu') {
+      keuze = keuze.filter((id) => past(id, el.value))
+      bewaarKeuze(keuze)
+    } else if (el === naam) { naam.removeAttribute('aria-invalid'); meld() }
+    toon()
+  })
+
+  const meld = (soort?: 'ok' | 'zelf' | 'naam') => {
+    stand.textContent = soort ? stand.dataset[soort]! : hint
+    stand.toggleAttribute('data-sterk', !!soort)
+  }
+  const klaar = () => {
+    if (naam.value.trim()) return true
+    meld('naam')
+    naam.setAttribute('aria-invalid', 'true')
+    naam.focus()
+    return false
+  }
+  const kopieer = async () => {
+    try { await navigator.clipboard.writeText(bericht); meld('ok') } catch {
+      const s = getSelection(), b = document.createRange()
+      b.selectNodeContents(ballon)
+      s?.removeAllRanges(); s?.addRange(b)
+      meld('zelf')
+    }
+  }
+  // de link zelf opent Instagram; kopiëren start in dezelfde klik, zodat de browser het toelaat
+  document.querySelector('[data-stuur]')!.addEventListener('click', (e) => { if (klaar()) kopieer(); else e.preventDefault() })
+  document.querySelector('[data-kopieer]')!.addEventListener('click', () => { if (klaar()) kopieer() })
+  const deel = document.querySelector<HTMLButtonElement>('[data-deel]')!
+  deel.hidden = !navigator.share
+  deel.addEventListener('click', () => { if (klaar()) navigator.share({ text: bericht }).catch(() => {}) })
+  document.querySelector('[data-set-weg]')!.addEventListener('click', () => {
+    set = null
+    try { sessionStorage.removeItem(SET) } catch { /* privémodus */ }
+    history.replaceState(null, '', location.pathname)
+    lak()
+    toon()
+  })
+
+  if (!set) lak()
+  opPalet(() => { if (!set) lak() })
+  toon()
+  document.fonts.ready.then(() => meetvelden.forEach(pas))
+  addEventListener('resize', () => meetvelden.forEach(pas))
+  scene.monteer()
+</script>

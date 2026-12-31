@@ -1,0 +1,31 @@
+{
+  "name": "nailique-gent",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website voor nagelstudio Nailique in Gent",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "test": "esbuild tests/logica.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/nailique/logica.test.mjs && node node_modules/.cache/nailique/logica.test.mjs",
+    "beelden": "node tools/beelden.mjs",
+    "hand": "node tools/hand.mjs",
+    "deel": "node tools/deel.mjs"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/familjen-grotesk": "^6.0.1",
+    "@fontsource-variable/grenze-gotisch": "^6.0.1",
+    "astro": "^7.5.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}

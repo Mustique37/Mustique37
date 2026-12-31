@@ -1,0 +1,71 @@
+---
+import { SHAPE_KEYS } from '../lib/gl/renderer'
+import { TALEN, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].vormen
+---
+<section class="op-grond vs" data-vormen={JSON.stringify({ uitleg: t.uitleg, lengtes: t.lengtes })} aria-labelledby="vs-titel">
+  <div class="binnen vs__kop">
+    <h2 id="vs-titel" class="groot gelakt">{t.titel}</h2>
+    <p class="lead">{t.intro}</p>
+  </div>
+  <div class="vs__toneel podium podium--weg"><canvas aria-hidden="true"></canvas></div>
+  <div class="binnen">
+    <fieldset class="vs__keuze">
+      <legend class="onzichtbaar">{t.titel}</legend>
+      {SHAPE_KEYS.map((v) => <label class="kop"><input type="radio" name="vormstudie" value={v} checked={v === 'amandel'} /><span>{t.namen[v]}</span></label>)}
+    </fieldset>
+    <div class="vs__onder">
+      <p class="lead" data-uitleg aria-live="polite">{t.uitleg.amandel}</p>
+      <label class="vs__lengte"><span>{t.lengte} <output data-lengte>{t.lengtes[2]}</output></span><input class="schuif" type="range" min="5" max="10.6" step="0.1" value="7.4" data-schuif /></label>
+    </div>
+  </div>
+</section>
+
+<style>
+  .vs { padding-block: var(--ruimte); overflow: clip; }
+  .vs__kop { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.5rem 4rem; align-items: end; }
+  .vs__toneel[data-gl='nee'] + .binnen { margin-top: 3rem; }
+  .vs__toneel { height: clamp(15rem, 31vw, 32rem); margin-block: clamp(1.5rem, 3vw, 3.5rem) clamp(1.5rem, 3vw, 3rem); }
+  .vs__keuze { display: flex; justify-content: space-between; gap: .2rem 1.5rem; flex-wrap: wrap; }
+  .vs__keuze label { position: relative; font-size: clamp(2.3rem, 4.35vw, 5rem); cursor: pointer; padding: .08em 0 .16em; color: var(--gedempt); transition: color .3s; }
+  .vs__keuze label:hover { color: var(--voor); }
+  .vs__keuze label:has(:checked) { color: var(--accent); }
+  .vs__keuze label:has(:focus-visible) { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+  .vs__keuze input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .vs__onder { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2rem 4rem; align-items: center; margin-top: clamp(1.2rem, 2.2vw, 2.2rem); }
+  .vs__onder .lead { min-height: 2.8em; }
+  .vs__lengte { display: grid; gap: .5rem; font-weight: 600; }
+  .vs__lengte output { font-weight: 400; margin-left: .4em; }
+  @media (max-width: 62rem) {
+    .vs__kop, .vs__onder { grid-template-columns: 1fr; }
+    .vs__keuze { display: grid; grid-template-columns: 1fr 1fr; }
+    .vs__keuze label { font-size: clamp(2.5rem, 11.5vw, 4rem); }
+    .vs__toneel { height: clamp(12rem, 48vw, 24rem); }
+  }
+</style>
+
+<script>
+  import { Vormstudie } from '../scripts/vormstudie'
+  import type { Shape } from '../lib/gl/renderer'
+
+  const deel = document.querySelector<HTMLElement>('[data-vormen]')!
+  const { uitleg, lengtes } = JSON.parse(deel.dataset.vormen!) as { uitleg: Record<string, string>; lengtes: string[] }
+  const schuif = deel.querySelector<HTMLInputElement>('[data-schuif]')!
+  const woord = deel.querySelector<HTMLOutputElement>('[data-lengte]')!
+  const tekst = deel.querySelector<HTMLElement>('[data-uitleg]')!
+  const zegLengte = (len: number) => {
+    schuif.value = String(len)
+    const w = lengtes[len < 6.2 ? 0 : len < 7.4 ? 1 : len < 9 ? 2 : 3]
+    woord.textContent = w
+    schuif.setAttribute('aria-valuetext', w)
+  }
+  const studie = new Vormstudie(deel.querySelector('canvas')!, 'amandel', { opLengte: zegLengte })
+  studie.lengte(7.4)
+  zegLengte(7.4)
+  schuif.addEventListener('input', () => { studie.lengte(+schuif.value); zegLengte(+schuif.value) })
+  deel.querySelectorAll<HTMLInputElement>('input[name="vormstudie"]').forEach((r) =>
+    r.addEventListener('change', () => { studie.vorm(r.value as Shape); tekst.textContent = uitleg[r.value] }))
+  studie.monteer()
+</script>

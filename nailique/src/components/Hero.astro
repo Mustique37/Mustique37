@@ -1,0 +1,130 @@
+---
+import { TALEN, url, type Taal } from '../i18n'
+import Woordmerk from './Woordmerk.astro'
+
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].hero
+---
+<section class="hero" data-hero>
+  <div class="hero__vast podium">
+    <canvas aria-hidden="true"></canvas>
+    <Woordmerk class="hero__plat" />
+    <h1 class="hero__kop">
+      <span class="hero__a"><span>{t.a[0]} </span><span>{t.a[1]}</span></span>
+      <span class="hero__b"> {t.b}</span>
+    </h1>
+    <p class="hero__lead">{t.lead}</p>
+    <div class="hero__acties">
+      <a class="knop knop--accent" href={url('afspraak', taal)}>{t.boek}</a>
+      <a class="knop knop--open" href={url('atelier', taal)}>{t.ontwerp}</a>
+    </div>
+    <div class="hero__hint">
+      <p>{t.hint}</p>
+      <button class="knop" type="button" data-hero-alles>{t.alles}</button>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero { position: relative; height: 250svh; --p: 0; --toren: 50vw; --half: 60px; --water: 25svh; --kop-maat: min(8.3vw, 17.5svh); }
+  .hero__vast { position: sticky; top: 0; height: 100svh; min-height: 34rem; overflow: clip; --vlak: 25%; background: linear-gradient(var(--grond) calc(99% - var(--vlak)), var(--diep) calc(101% - var(--vlak))); }
+  /* zodra de vijver live getekend wordt, valt de kleur erachter precies op de waterlijn */
+  .hero__vast[data-gl='ja'] { background: linear-gradient(var(--grond) calc(100% - var(--water) - 1px), var(--diep) calc(100% - var(--water))); }
+  .hero__vast > canvas { touch-action: pan-y; }
+
+  .hero__kop { position: absolute; inset: 0; font-size: var(--kop-maat); line-height: .86; pointer-events: none; }
+  .hero__a > span, .hero__b { position: absolute; top: calc(5.9rem + 1.5svh); white-space: nowrap; }
+  /* waar er tekst in de vijver staat, dempt een laag lak de weerspiegeling */
+  .hero__vast[data-gl='ja'] .hero__kop::before { content: ''; position: absolute; inset: auto 0 0; height: var(--water); background: linear-gradient(transparent 34%, color-mix(in srgb, var(--diep) 48%, transparent) 60%); }
+  /* de chroomtoren prikt tussen de woorden door */
+  .hero__a > span:first-child { right: calc(100% - var(--toren) + var(--half) + .16em); }
+  .hero__a > span:last-child { left: calc(var(--toren) + var(--half) + .16em); }
+  .hero__a { opacity: clamp(0, 1 - (var(--p) - .1) * 7, 1); translate: 0 calc(var(--p) * -8svh); }
+  .hero__a > span { translate: 0 calc(var(--p) * -14svh); }
+  .hero__b { left: 0; right: 0; text-align: center; font-size: 1.18em; opacity: clamp(0, (var(--p) - .34) * 5, 1); translate: 0 calc((1 - clamp(0, (var(--p) - .3) * 2.6, 1)) * 9svh); }
+
+  .hero__lead, .hero__acties { position: absolute; top: calc(5.9rem + 1.5svh + var(--kop-maat) * 1.2); opacity: clamp(0, 1 - var(--p) * 8, 1); transition: visibility 0s; }
+  .hero__lead { right: calc(100% - var(--toren) + var(--half) + var(--kop-maat) * .2); width: min(24em, var(--toren) - var(--half) - var(--marge) - 1rem); font-size: clamp(1.08rem, 1rem + .4vw, 1.4rem); line-height: 1.4; text-align: right; text-wrap: balance; }
+  .hero__acties { left: calc(var(--toren) + var(--half) + var(--kop-maat) * .2); display: flex; flex-wrap: wrap; gap: .7rem; max-width: calc(100% - var(--toren) - var(--half) - var(--marge) - 1.4rem); }
+  .hero__hint { position: absolute; left: var(--marge); right: var(--marge); bottom: clamp(1.4rem, 4svh, 3rem); display: flex; align-items: center; justify-content: center; gap: 1rem 2rem; flex-wrap: wrap; text-align: center; opacity: clamp(0, (var(--p) - .72) * 6, 1); color: var(--op-diep); --knop: var(--op-diep); --op-knop: var(--diep); }
+  .hero:not([data-stand='b']) .hero__hint, .hero[data-stand='b'] :is(.hero__lead, .hero__acties) { visibility: hidden; }
+
+  @media (max-width: 62rem) {
+    /* hier staat de menubalk onderaan, dus de tekst schuift hoger in de vijver */
+    .hero__vast[data-gl='ja'] .hero__kop::before { background: linear-gradient(transparent, color-mix(in srgb, var(--diep) var(--sluier), transparent) 1.1rem); }
+    .hero__hint { bottom: calc(5.6rem + env(safe-area-inset-bottom)); gap: .7rem 1.6rem; }
+  }
+  @media (min-width: 43.71rem) and (max-width: 62rem) and (max-height: 47rem) { .hero__hint p { display: none; } }
+  /* gsm op zijn kant: beide knoppen naast elkaar, vrij van de derde toren */
+  @media (min-width: 43.71rem) and (max-height: 32rem) {
+    .hero__lead { font-size: 1rem; }
+    .hero__acties { flex-wrap: nowrap; gap: .45rem; }
+    .hero__acties .knop { min-height: 2.75rem; padding-inline: .9rem 1.2rem; font-size: .9rem; white-space: nowrap; }
+  }
+  @media (max-width: 43.7rem) {
+    .hero { --kop-maat: min(17.6vw, 11.5svh); --water: 29svh; height: 230svh; }
+    .hero__a > span, .hero__b { top: calc(3.1rem + env(safe-area-inset-top)); }
+    .hero__a > span:first-child, .hero__a > span:last-child { left: 0; right: 0; text-align: center; }
+    .hero__a > span:last-child { top: calc(3.1rem + env(safe-area-inset-top) + var(--kop-maat) * .84); }
+    .hero__b { font-size: 1em; }
+    .hero__lead { top: auto; right: auto; left: var(--marge); width: auto; margin-right: var(--marge); text-align: left; bottom: calc(9.6rem + env(safe-area-inset-bottom)); color: var(--op-diep); font-size: 1.02rem; line-height: 1.36; }
+    .hero__acties { top: auto; left: var(--marge); right: var(--marge); bottom: calc(5.5rem + env(safe-area-inset-bottom)); max-width: none; flex-wrap: nowrap; color: var(--op-diep); --voor: var(--op-diep); --achter: var(--diep); }
+    .hero__acties .knop { flex: 1 1 auto; padding-inline: 1rem 1.3rem; min-height: 3.2rem; font-size: .98rem; }
+    .hero__hint { gap: .7rem; }
+    /* het platte woordmerk blijft boven de tekst op de waterlijn */
+    .hero__vast { --vlak: max(29%, 14.75rem); }
+  }
+  @media (max-width: 43.7rem) and (max-height: 35rem) { .hero__lead { display: none; } }
+
+  /* Zonder WebGL staat het woordmerk plat op de waterlijn. */
+  .hero :global(.hero__plat) { display: none; position: absolute; left: 50%; bottom: var(--vlak); width: min(100% - 2 * var(--marge), 150svh); height: auto; translate: -50% 18.5%; color: var(--inkt); --nagel-1: var(--accent); --nagel-3: var(--accent); }
+  [data-gl='nee'] > :global(.hero__plat), :global(:root:not(.js)) .hero :global(.hero__plat) { display: block; }
+  .hero:has([data-gl='nee']), :global(:root:not(.js)) .hero { height: auto; }
+  .hero__vast[data-gl='nee'] .hero__b, :global(:root:not(.js)) .hero .hero__b { top: auto; bottom: clamp(1.4rem, 4.6svh, 3.2rem); opacity: 1; translate: none; font-size: .62em; color: var(--op-diep); }
+
+  /* Zonder beweging: één stilstaand beeld, beide zinnen meteen leesbaar. */
+  @media (prefers-reduced-motion: reduce) {
+    .hero { height: auto; }
+    .hero__b { top: auto; bottom: clamp(1.4rem, 4.6svh, 3.2rem); opacity: 1; translate: none; font-size: .62em; color: var(--op-diep); }
+  }
+  @media (prefers-reduced-motion: reduce) and (max-width: 43.7rem) {
+    .hero__b { bottom: auto; top: calc(3.1rem + env(safe-area-inset-top) + var(--kop-maat) * 1.84); font-size: .6em; color: inherit; }
+  }
+</style>
+
+<script>
+  import { Hero } from '../scripts/hero'
+  import { rustig } from '../scripts/thema'
+
+  const deel = document.querySelector<HTMLElement>('[data-hero]')!
+  const vast = deel.querySelector<HTMLElement>('.hero__vast')!
+  const kopA = deel.querySelector<HTMLElement>('.hero__a > span:last-child')!
+  const stil = matchMedia('(prefers-reduced-motion: reduce)')
+  const kopB = deel.querySelector<HTMLElement>('.hero__b')!
+  const hero = new Hero(deel.querySelector('canvas')!, {
+    // zonder beweging staat de tweede zin meteen onder de eerste
+    vrij: () => { const laatste = stil.matches ? kopB : kopA; return laatste.offsetTop + laatste.offsetHeight },
+    opMaat: (m) => {
+      deel.style.setProperty('--toren', `${m.toren}px`)
+      deel.style.setProperty('--half', `${m.half}px`)
+      deel.style.setProperty('--water', `${m.water}px`)
+    },
+  })
+  const scroll = () => {
+    const ruimte = deel.offsetHeight - vast.offsetHeight
+    const p = ruimte > 40 ? Math.min(1, Math.max(0, -deel.getBoundingClientRect().top / (ruimte * 0.86))) : 0
+    hero.voortgang = p
+    deel.style.setProperty('--p', p.toFixed(4))
+    deel.dataset.stand = p > 0.6 ? 'b' : 'a'
+    document.documentElement.toggleAttribute('data-bij-hero', p < 0.2)
+    if (rustig()) hero.vraag()
+  }
+  addEventListener('scroll', scroll, { passive: true })
+  addEventListener('resize', scroll)
+  scroll()
+  // de torens meten zich aan de kop, dus eerst de letter laden
+  document.fonts.ready.then(() => hero.r && (hero.herschik(), hero.vraag()))
+  hero.monteer()
+  deel.querySelector('[data-hero-alles]')!.addEventListener('click', () => hero.alles())
+</script>

@@ -1,0 +1,64 @@
+---
+import { omtrek } from '../lib/vorm'
+import type { Shape } from '../lib/gl/renderer'
+import { TALEN, url, type Taal } from '../i18n'
+interface Props { taal: Taal }
+const { taal } = Astro.props
+const t = TALEN[taal].oproep
+const skyline: [Shape, number][] = [['ovaal', 5], ['ballerina', 6.6], ['amandel', 5.9], ['vierkant', 7.2], ['amandel', 8.3], ['stiletto', 10.4], ['amandel', 7.9], ['ballerina', 6.3], ['stiletto', 7.5], ['ovaal', 5.3]]
+---
+<section class="op-grond op" aria-labelledby="op-titel">
+  <div class="binnen op__tekst">
+    <h2 id="op-titel" class="reus gelakt">{t.titel}</h2>
+    <p class="lead">{t.tekst}</p>
+    <a class="knop knop--accent op__knop" href={url('afspraak', taal)}>{t.knop}</a>
+  </div>
+  <div class="op__lijn" aria-hidden="true">
+    {/* overdag een silhouet dat in de voettekst overloopt, onder de lamp lichten de tien nagels een voor een op */}
+    <svg class="op__verf" width="0" height="0"><linearGradient id="op-verf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" /><stop offset=".78" /></linearGradient></svg>
+    {skyline.map(([vorm, len], i) => {
+      const [d, hoog, lach] = [omtrek(vorm, len, 10, 0, 22), len * 10, len * 3.1]
+      return (
+        <svg class="op__nagel" viewBox={`0 0 20 ${hoog}`} style={`--i:${i}`}>
+          <clipPath id={`op-vorm-${i}`}><path d={d} /></clipPath>
+          <path class="op__vorm" d={d} />
+          <path class="op__glans" pathLength="100" transform="translate(3.6 5.5)" d={omtrek(vorm, (hoog - 5.5) / 6.4, 6.4, 0, 22)} />
+          <g class="op__uv" clip-path={`url(#op-vorm-${i})`}>
+            <path fill="url(#op-verf)" d={d} />
+            <path class="op__tip" d={`M-1 -1H21V${lach + 3}Q10 ${lach - 6} -1 ${lach + 3}Z`} />
+            <path class="op__leds" d={[-3, -2, -1, 0, 1, 2, 3].map((x) => `M${10 + x * 2.1} ${(lach + 9 + x * x * 0.75).toFixed(2)}v${9 - Math.abs(x) * 0.8}`).join('')} />
+          </g>
+        </svg>
+      )
+    })}
+  </div>
+</section>
+
+<style>
+  .op { padding-top: var(--ruimte); overflow: clip; }
+  .op__tekst { display: grid; justify-items: center; text-align: center; gap: clamp(1.3rem, 2.4vw, 2.4rem); }
+  .op__knop { font-size: 1.15em; min-height: 4.2rem; padding-inline: 2rem 3rem; }
+  .op__lijn { display: grid; grid-template-columns: repeat(10, 1fr); gap: clamp(.25rem, 1.4vw, 1.6rem); align-items: end; padding-inline: var(--marge); margin-top: clamp(3rem, 6vw, 6rem); }
+  .op__verf { position: absolute; }
+  .op__verf stop { stop-color: #4527b4; }
+  .op__verf stop + stop { stop-color: var(--diep); }
+  .op__nagel { width: 100%; height: auto; overflow: visible; transition: translate .7s var(--veer), filter .5s calc(var(--i) * 45ms); translate: 0 8%; --neon: var(--accent); }
+  .op__nagel:nth-of-type(3n + 1) { --neon: #8d6bff; }
+  .op__nagel:nth-of-type(3n) { --neon: var(--inkt); }
+  .op__vorm { fill: var(--diep); }
+  .op__glans { fill: none; stroke: var(--op-diep); stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 17 100; stroke-dashoffset: -57; opacity: .32; transition: opacity .5s; }
+  .op__uv { opacity: 0; transition: opacity .5s calc(var(--i) * 45ms); }
+  .op__tip { fill: var(--neon); }
+  .op__leds { fill: none; stroke: #8d6bff; stroke-width: 1.15; stroke-linecap: round; }
+  :global([data-lamp='aan']) .op__uv { opacity: 1; }
+  :global([data-lamp='aan']) .op__glans { opacity: 0; }
+  :global([data-lamp='aan']) .op__nagel { filter: drop-shadow(0 0 .8rem color-mix(in srgb, var(--neon) 60%, transparent)); }
+  @media (hover: hover) { .op__nagel:hover { translate: 0 0; } }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      :root:not([data-beweging='uit']) .op__nagel { animation: groei linear both; animation-timeline: var(--zichtlijn); animation-range: entry 0% entry 95%; }
+      .op__nagel:nth-of-type(even) { animation-range: entry 8% cover 34% !important; }
+    }
+  }
+  @keyframes groei { from { transform: translateY(88%); } }
+</style>
