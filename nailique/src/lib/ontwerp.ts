@@ -1,6 +1,7 @@
 import { KLEUREN, kleurVan } from '../config/kleuren'
 import type { RegelId } from '../config/behandelingen'
 import type { Teksten } from '../i18n'
+import { afstand } from './contrast'
 import { opgekuist, type Keuze } from './keuze'
 import { ARTS, FINISHES, SHAPE_KEYS, hexToLinear, type Art, type NailSpec } from './gl/renderer'
 
@@ -61,6 +62,17 @@ export const kopie = (o: Ontwerp): Ontwerp => ({ ...o, nagels: o.nagels.map((n) 
 /** De lak die de meeste nagels dragen. */
 export const hoofdlak = (o: Ontwerp) =>
   [...o.nagels].sort((p, q) => o.nagels.filter((n) => gelijk(n, q)).length - o.nagels.filter((n) => gelijk(n, p)).length)[0]
+
+/** De nail-artkleur die het dichtst bij deze kleur ligt. */
+export function dichtsteTweede(hex: string) {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const d = rgb(hex)
+  const af = TWEEDE.map((k) => rgb(k.hex).reduce((s, v, i) => s + (v - d[i]) ** 2, 0))
+  return af.indexOf(Math.min(...af))
+}
+/** Nail art in (bijna) de kleur van de lak zelf zie je niet. Dan neemt ze de tekenkleur die bij die lak hoort. */
+export const metZichtbareArt = (n: Lak): Lak =>
+  metTweede(n.art) && afstand(TWEEDE[n.tweede].hex, KLEUREN[n.kleur].hex) < 0.075 ? { ...n, tweede: dichtsteTweede(KLEUREN[n.kleur].art) } : n
 
 /** Een kloppend toevalsontwerp: rustige basis, een of twee accentnagels in dezelfde kleurenfamilie. */
 export function verras(vorig: Ontwerp): Ontwerp {

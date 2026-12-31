@@ -9,7 +9,8 @@ import { maakBericht } from '../src/lib/bericht'
 import { afstand, contrast } from '../src/lib/contrast'
 import { REGELS, opgekuist, status, totaal, wissel, type Keuze } from '../src/lib/keuze'
 import { willekeurigeLak } from '../src/lib/lak'
-import { BEGIN, TWEEDE, beschrijf, beschrijfKort, codeer, decodeer, opDeLijst, verras } from '../src/lib/ontwerp'
+import { ARTS } from '../src/lib/gl/renderer'
+import { BEGIN, TWEEDE, WIT, beschrijf, beschrijfKort, codeer, decodeer, metZichtbareArt, opDeLijst, verras } from '../src/lib/ontwerp'
 import { rollen } from '../src/lib/tokens'
 
 const verrassingen = Array.from({ length: 400 }, () => verras(BEGIN))
@@ -157,6 +158,17 @@ test('elke lak geeft de site een eigen achtergrond', () => {
 })
 test('nagels komen los van de wand, ook als de site dezelfde lak draagt', () => {
   for (const { id, hex, site } of KLEUREN) assert.ok(afstand(hex, site.wand) >= 0.13, `${id}: ${afstand(hex, site.wand).toFixed(3)}`)
+})
+test('nail art valt nooit weg in de lak die je kiest', () => {
+  const nagel = (kleur: number, tweede: number, art: (typeof ARTS)[number]) => metZichtbareArt({ kleur, afwerking: 0, art: ARTS.indexOf(art), tweede })
+  KLEUREN.forEach((k, kleur) => TWEEDE.forEach((_, tweede) => {
+    const { hex } = TWEEDE[nagel(kleur, tweede, 'azalea').tweede]
+    assert.ok(afstand(hex, k.hex) >= 0.075, `${k.id}: ${hex} op ${k.hex}`)
+  }))
+  // witte tippen op lichtroze horen bij French, en zonder nail art verandert er niets
+  const kouter = KLEUREN.findIndex((k) => k.id === 'kouter')
+  assert.equal(nagel(kouter, WIT, 'french').tweede, WIT)
+  assert.equal(nagel(kouter, kouter, 'effen').tweede, kouter)
 })
 test('een nieuwe toren valt op tegen de site, en geeft ze bij een tik een andere kleur', () => {
   for (const site of KLEUREN) {

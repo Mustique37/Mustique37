@@ -247,7 +247,7 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
   import { TALEN, type Taal } from '../i18n'
   import { ARTS, FINISHES, SHAPE_KEYS } from '../lib/gl/renderer'
   import { REGELS, bewaarKeuze, euro, inWoorden, isBijwerking, leesKeuze, totaal } from '../lib/keuze'
-  import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, hoofdlak, kopie, lengteWoord, metTweede, opDeLijst, tweedeNaam, verras, TWEEDE, WIT, type Lak, type Ontwerp } from '../lib/ontwerp'
+  import { BEGIN, beschrijf, beschrijfKort, codeer, decodeer, dichtsteTweede, hoofdlak, kopie, lengteWoord, metTweede, metZichtbareArt, opDeLijst, tweedeNaam, verras, WIT, type Lak, type Ontwerp } from '../lib/ontwerp'
   import { omtrek } from '../lib/vorm'
   import { bewaarStory } from '../scripts/story'
   import { kleurId, rustig, zetKleur } from '../scripts/thema'
@@ -269,14 +269,8 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     const lak: Lak = { kleur: k, afwerking: FINISHES.indexOf(KLEUREN[k].finish), art: 0, tweede: WIT }
     const o = kopie(BEGIN)
     o.vorm = SHAPE_KEYS.indexOf(KLEUREN[k].vorm)
-    o.nagels = o.nagels.map((_, i) => ({ ...lak, art: i === 1 || i === 2 ? ARTS.indexOf(KLEUREN[k].ontwerp) : 0, tweede: i === 1 || i === 2 ? dichtst(KLEUREN[k].art) : WIT }))
+    o.nagels = o.nagels.map((_, i) => ({ ...lak, art: i === 1 || i === 2 ? ARTS.indexOf(KLEUREN[k].ontwerp) : 0, tweede: i === 1 || i === 2 ? dichtsteTweede(KLEUREN[k].art) : WIT }))
     return o
-  }
-  const dichtst = (hex: string) => {
-    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-    const d = rgb(hex)
-    const af = TWEEDE.map((k) => rgb(k.hex).reduce((s, v, i) => s + (v - d[i]) ** 2, 0))
-    return af.indexOf(Math.min(...af))
   }
   const bewaard = () => { try { return decodeer(localStorage.getItem(SLEUTEL)) } catch { return null } }
 
@@ -344,11 +338,10 @@ const icoonLengte = { ovaal: 4.4, amandel: 5.4, squoval: 4.6, vierkant: 4.8, bal
     if (el.name === 'welke') return v === welke ? undefined : kiesNagel(v)
     const n = kopie(o)
     if (el.name === 'vorm' || el.name === 'huid' || el.name === 'lengte') n[el.name] = v
-    else n.nagels.forEach((lak, i) => {
-      if (welke >= 0 && i !== welke) return
-      lak[el.name as keyof Lak] = v
-      // nail art in de kleur van de lak zelf zou je niet zien
-      if (el.name === 'kleur' && metTweede(lak.art) && TWEEDE[lak.tweede].id === KLEUREN[v].id) lak.tweede = dichtst(KLEUREN[v].art)
+    else n.nagels = n.nagels.map((lak, i) => {
+      if (welke >= 0 && i !== welke) return lak
+      const nieuw = { ...lak, [el.name as keyof Lak]: v }
+      return el.name === 'kleur' || el.name === 'art' ? metZichtbareArt(nieuw) : nieuw
     })
     wijzig(n)
     if (el.name === 'kleur') lakSite(v)
